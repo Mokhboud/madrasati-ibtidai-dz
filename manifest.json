@@ -1,0 +1,33 @@
+{
+  "name": "تحدي الرياضيات — RekazEdu",
+  "short_name": "تحدي الرياضيات",
+  "description": "لعبة رياضيات تعليمية لتلاميذ الابتدائي الجزائريين من السنة 1 إلى السنة 5",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#DFF3FF",
+  "theme_color": "#8ED8FF",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
