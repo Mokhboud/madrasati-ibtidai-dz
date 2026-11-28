@@ -1,51 +1,43 @@
-// RekazEdu Math Challenge — minimal offline-first service worker
-const CACHE_NAME = "rekazedu-math-challenge-v25";
-const APP_SHELL = [
-  "./",
-  "./index.html",
-  "./manifest.json",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
-  "./icons/icon-512-maskable.png"
-];
+/* RekazEdu «تحدي المعرفة» — offline service worker.
+   VERSION is written by build_pwa.py from a hash of the files, so every new build is detected as an update. */
+const VERSION = "fa19a74bf951";
+const CACHE = "rekazedu-" + VERSION;
+const SHELL = ["./index.html", "./manifest.json", "./privacy-policy.html", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png", "./icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
-  );
-  self.skipWaiting();
+  // {cache:"reload"} bypasses the HTTP cache so the new version is really downloaded
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))));
+  // no skipWaiting here: an update waits until the child presses «تحديث الآن» (or every tab is closed)
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
-      )
-    )
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("rekazedu-") && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
-// Cache-first for the app shell; falls back to network, and to the cached
-// index.html for any navigation request if offline (so the game still opens).
-self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+});
 
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;            // the app makes no cross-origin request
+  // the folder address (…/madrasati-ibtidai-dz/ or ?source=pwa) is the same page as index.html
+  const key = url.pathname.endsWith("/") ? new URL("index.html", url).href : req;
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          return response;
-        })
-        .catch(() => {
-          if (event.request.mode === "navigate") {
-            return caches.match("./index.html");
-          }
-        });
-    })
+    caches.open(CACHE).then((cache) =>
+      cache.match(key, { ignoreSearch: true }).then((hit) => {
+        if (hit) return hit;                                   // offline-first: instant start, no network needed
+        return fetch(req).then((res) => {
+          if (res && res.ok && res.type === "basic") cache.put(key, res.clone());
+          return res;
+        }).catch(() => (req.mode === "navigate" ? cache.match(new URL("index.html", url).href) : Response.error()));
+      })
+    )
   );
 });

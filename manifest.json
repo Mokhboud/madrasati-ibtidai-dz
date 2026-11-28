@@ -1,15 +1,20 @@
 {
-  "name": "تحدي الرياضيات — RekazEdu",
-  "short_name": "تحدي الرياضيات",
-  "description": "لعبة رياضيات تعليمية لتلاميذ الابتدائي الجزائريين من السنة 1 إلى السنة 5",
-  "start_url": "./index.html",
+  "id": "./",
+  "name": "تحدي المعرفة — RekazEdu",
+  "short_name": "تحدي المعرفة",
+  "description": "منصة تعليمية لتلاميذ الابتدائي في الجزائر، من التحضيري إلى السنة الخامسة: الرياضيات واللغة العربية وفق منهاج وزارة التربية الوطنية (الجيل الثاني). تعمل بدون إنترنت.",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#DFF3FF",
   "theme_color": "#8ED8FF",
-  "orientation": "portrait",
   "dir": "rtl",
   "lang": "ar",
+  "categories": [
+    "education",
+    "kids"
+  ],
   "icons": [
     {
       "src": "icons/icon-192.png",
