@@ -1,6 +1,6 @@
 /* RekazEdu «تحدي المعرفة» — offline service worker.
    VERSION is written by build_pwa.py from a hash of the files, so every new build is detected as an update. */
-const VERSION = "d507055e6ab0";
+const VERSION = "aafd1d176470";
 const CACHE = "rekazedu-" + VERSION;
 const SHELL = ["./index.html", "./manifest.json", "./privacy-policy.html", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png", "./icons/apple-touch-icon.png"];
 
@@ -26,7 +26,8 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;            // the app makes no cross-origin request
+  if (url.origin !== self.location.origin) return;            // other sites (e.g. the central server): network only, never cached
+  if (url.pathname.indexOf("/api/") >= 0) return;              // a server on the same site: account data is never cached
   // the folder address (…/madrasati-ibtidai-dz/ or ?source=pwa) is the same page as index.html
   const key = url.pathname.endsWith("/") ? new URL("index.html", url).href : req;
   event.respondWith(
