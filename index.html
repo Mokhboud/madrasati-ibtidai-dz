@@ -891,6 +891,13 @@ small.bad{color:#B91C1C}
 .sy-check { display: flex !important; gap: 8px; align-items: flex-start; font-size: .92rem; line-height: 1.6; }
 .sy-check input { width: auto !important; margin-top: 5px; flex: none; }
 .sy-check a { color: #0F766E; text-decoration: underline; }
+
+/* Task 8.9: payment request, children's status, notifications */
+.sy-n { background: #F1F5F9; border-radius: 10px; padding: 8px 10px; margin: 5px 0; font-size: .92rem; line-height: 1.6; }
+.sy-n.new { background: #FEF3C7; border-inline-start: 4px solid #F59E0B; }
+.sy-st { font-weight: 800; font-size: .86rem; padding: 3px 10px; border-radius: 999px; background: #E2E8F0; color: #334155; }
+.sy-st.st-active { background: #DCFCE7; color: #166534; } .sy-st.st-expired, .sy-st.st-suspended { background: #FEE2E2; color: #991B1B; } .sy-st.st-free { background: #DBEAFE; color: #1E40AF; }
+#syPay input[type=file] { padding: 8px; }
 </style>
 <style id="writing-css">/* Arabic writing: Noto Naskh (clear letters, roomy for vowel marks) for what the child READS; Cairo stays for buttons and labels.
    Digits, Latin units and symbols are not in the Naskh subset, so they keep falling back to Cairo. */
@@ -3244,6 +3251,73 @@ small.bad{color:#B91C1C}
       catch (e) { msg.textContent = e.status === 429 ? "محاولات خاطئة كثيرة، انتظر 15 دقيقة ثم أعد المحاولة" : e.status === 400 ? "الرمز غير صحيح أو مستعمل من قبل أو انتهت صلاحيته" : "تعذّر الاتصال بالخادم، أعد المحاولة"; }
     };
   }
+  // Task 8.9: the parent / teacher tells us he paid (BaridiMob, CCP, cash): the request is PENDING until the administrator verifies it.
+  // Nothing is activated here. Also: one line per child (free / active / expired / suspended) and the notifications.
+  let syPayDraft = { plan: "", student: "", method: "", ref: "" };
+  const SY_LC = { free: "مجاني", pending_payment: "بانتظار الدفع", active: "نشط", suspended: "موقوف", expired: "منتهٍ", cancelled: "ملغى" };
+  const SY_PS = { pending: "⏳ قيد الانتظار", under_review: "🔎 قيد المراجعة", approved: "✅ مقبولة", rejected: "❌ مرفوضة", refunded: "↩️ مُسترجَعة" };
+  function syDz(v) { return v == null ? "—" : Number(v).toLocaleString("ar-DZ-u-nu-latn") + " دج"; }
+  function syReceipt(file) {     // a photo is shrunk (max 1400 px, JPEG) so it always fits the 700 KB limit; a PDF is sent as is if small
+    return new Promise((res, rej) => {
+      if (!file) return res(null);
+      const fail = () => rej(new Error("تعذّرت قراءة الملف"));
+      if (file.type === "application/pdf") {
+        if (file.size > 600000) return rej(new Error("ملف PDF كبير (الأقصى 600 كيلوبايت)"));
+        const fr = new FileReader(); fr.onload = () => res({ filename: file.name, data_b64: String(fr.result).split(",")[1] }); fr.onerror = fail; return fr.readAsDataURL(file);
+      }
+      const im = new Image(), u = URL.createObjectURL(file);
+      im.onload = () => { URL.revokeObjectURL(u); const k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); let q = 0.8, d = c.toDataURL("image/jpeg", q); while (d.length > 900000 && q > 0.3) { q -= 0.15; d = c.toDataURL("image/jpeg", q); }
+        res({ filename: (file.name || "receipt").replace(/\.[^.]*$/, "") + ".jpg", data_b64: d.split(",")[1] }); };
+      im.onerror = () => { URL.revokeObjectURL(u); fail(); }; im.src = u;
+    });
+  }
+  async function syShowPay(force) {
+    const box = document.getElementById("syPay"); if (!box || (box.dataset.ready && !force)) return;
+    const c = SY.cfg(); if (!c.user || c.user.role === "admin") { box.textContent = ""; return; }
+    let plans, fam, mine, notes;
+    try { [plans, fam, mine, notes] = await Promise.all([SY.api("GET", "/plans"), SY.api("GET", "/subscription/family"), SY.api("GET", "/payments/mine"), SY.api("GET", "/notifications?lang=ar")]); }
+    catch (e) { box.textContent = ""; return; }                                   // offline: the rest of the panel still works
+    if (!document.getElementById("syPay")) return;
+    box.dataset.ready = "1";
+    let h = "";
+    if (notes.notifications.length) {
+      h += '<h4 class="pg-h">🔔 الإشعارات' + (notes.unread ? " (" + notes.unread + ")" : "") + "</h4>" + notes.notifications.slice(0, 5).map(n => '<p class="sy-n' + (n.read ? "" : " new") + '">' + esc(n.text) + "</p>").join("") +
+        (notes.unread ? '<div class="bk-actions"><button class="btn-secondary" id="syNRead">✓ تمّت القراءة</button></div>' : "");
+    }
+    if (fam.students.length) h += '<h4 class="pg-h">👨‍👩‍👧 اشتراك كل تلميذ</h4>' + fam.students.map(x => '<div class="pg-row"><span class="nm">' + esc(x.name) + '</span><span class="sy-st st-' + esc(x.lifecycle) + '">' + (SY_LC[x.lifecycle] || "") + (x.ends_at && x.lifecycle !== "free" ? " · " + new Date(x.ends_at).toLocaleDateString("ar-DZ-u-nu-latn") : "") + "</span></div>").join("");
+    const priced = plans.plans.filter(p => p.effective_price_da != null), ms = plans.methods;
+    if (plans.plans.length && ms.length) {
+      h += '<h4 class="pg-h">💳 طلب تفعيل بعد الدفع</h4><p class="sy-note">ادفع (بريدي موب أو CCP أو نقدًا) ثم أرسل هنا رقم العملية وصورة الإيصال. تتحقّق الإدارة من الدفع ثم يُفعَّل الاشتراك؛ إرسال الطلب وحده لا يفعّل شيئًا.</p>' +
+        '<label>الخطة<select id="syPlan">' + plans.plans.map(p => '<option value="' + esc(p.id) + '"' + (syPayDraft.plan === p.id ? " selected" : "") + ">" + esc(p.name_ar) + " — " + (p.effective_price_da != null ? syDz(p.effective_price_da) : "السعر عند الإدارة") + "</option>").join("") + "</select></label>" +
+        '<label>لمن؟<select id="syPayStu"><option value="">كل أبنائي</option>' + fam.students.map(x => '<option value="' + esc(x.student_id) + '"' + (syPayDraft.student === x.student_id ? " selected" : "") + ">" + esc(x.name) + "</option>").join("") + "</select></label>" +
+        '<label>طريقة الدفع<select id="syMethod">' + ms.map(m => '<option value="' + esc(m.code) + '"' + (syPayDraft.method === m.code ? " selected" : "") + ">" + esc(m.name_ar) + "</option>").join("") + "</select></label>" +
+        '<label>رقم العملية<input type="text" id="syRef" dir="ltr" maxlength="40" autocomplete="off" value="' + esc(syPayDraft.ref) + '" placeholder="مثال: 2026120312345"></label>' +
+        (priced.length ? "" : '<label>المبلغ المدفوع (دج)<input type="number" id="syAmt" min="0" dir="ltr"></label>') +
+        '<label>صورة الإيصال (اختياري)<input type="file" id="syRcpt" accept="image/*,application/pdf"></label>' +
+        '<div class="bk-actions"><button class="btn-primary" id="syPaySend">📨 إرسال الطلب</button></div><div class="sy-msg" id="syPayMsg"></div>';
+    }
+    if (mine.payments.length) h += '<h4 class="pg-h">🧾 طلباتي</h4>' + mine.payments.slice(0, 8).map(p => '<div class="pg-row"><span class="nm">' + esc(p.plan_name ? p.plan_name.ar : p.plan) + " · " + syDz(p.amount_da) + (p.student ? " · " + esc(p.student) : "") +
+      (p.reject_reason ? '<br><small class="bad">' + esc(p.reject_reason) + "</small>" : "") + "</span><span>" + (SY_PS[p.status] || "") + "</span></div>").join("");
+    box.innerHTML = h;
+    const sv = () => { const g = id => document.getElementById(id); if (g("syPlan")) syPayDraft = { plan: g("syPlan").value, student: g("syPayStu").value, method: g("syMethod").value, ref: g("syRef").value }; };
+    ["syPlan", "syPayStu", "syMethod", "syRef"].forEach(id => { const e = document.getElementById(id); if (e) e.onchange = e.oninput = sv; });
+    const nr = document.getElementById("syNRead"); if (nr) nr.onclick = async () => { try { await SY.api("POST", "/notifications/read", { all: true }); } catch (e) { /* ignore */ } syShowPay(true); };
+    const send = document.getElementById("syPaySend");
+    if (send) send.onclick = async () => {
+      const g = id => document.getElementById(id), msg = g("syPayMsg"); sv(); msg.textContent = "⏳ …"; send.disabled = true;
+      try {
+        const body = { plan_id: g("syPlan").value, method: g("syMethod").value, reference: g("syRef").value.trim() || undefined };
+        if (g("syPayStu").value) body.student_id = g("syPayStu").value;
+        if (g("syAmt") && g("syAmt").value !== "") body.amount_da = parseInt(g("syAmt").value, 10);
+        const rc = await syReceipt(g("syRcpt").files[0]); if (rc) body.receipt = rc;
+        await SY.api("POST", "/payments", body); syPayDraft = { plan: "", student: "", method: "", ref: "" }; toast("📨 وصل طلبك، ستراجعه الإدارة"); syShowPay(true);
+      } catch (e) {
+        msg.textContent = e.status === 409 ? "هذا الرقم مستعمل من قبل، أو لديك طلب لنفس الخطة قيد المراجعة" : e.status === 400 ? "تحقّق من رقم العملية (4 إلى 40 حرفًا أو رقمًا) ونوع الملف" : e.status === 413 ? "الملف كبير" : e.status === 404 ? "هذا التلميذ غير مربوط بحسابك" : e.status ? "تعذّر إرسال الطلب (" + e.status + ")" : (e.message || "تعذّر الاتصال بالخادم");
+        send.disabled = false;
+      }
+    };
+  }
   function syRoleName(r) { return { parent: "وليّ", teacher: "معلّم", school_admin: "إدارة المدرسة", admin: "مدير المنصّة" }[r] || r; }
 
   async function openAccount() {
@@ -3306,14 +3380,14 @@ small.bad{color:#B91C1C}
       return '<div class="pg-row"><span class="nm">' + esc(p.avatar || "") + " " + esc(p.name) + (st.err ? '<br><small class="bad">' + esc(st.err) + "</small>" : "") + "</span>" + sel +
         '<label class="sw"><input type="checkbox" data-link="' + esc(p.id) + '"' + (st.on ? " checked" : "") + "><span></span></label></div>";
     }).join("") : '<p class="sy-note">لا يوجد تلاميذ في هذا الجهاز بعد.</p>';
-    x += '<h4 class="pg-h">🔑 الاشتراك</h4><div id="sySub"><p class="sy-note">⏳ …</p></div>';
+    x += '<h4 class="pg-h">🔑 الاشتراك</h4><div id="sySub"><p class="sy-note">⏳ …</p></div><div id="syPay"></div>';
     x += '<div id="syRemote"></div><div class="sy-msg" id="syMsg"></div>' +
       '<div class="bk-actions"><button class="btn-primary" id="syNow">🔄 مزامنة الآن</button><button class="btn-secondary" id="syOut">🚪 الخروج من الحساب</button></div>' +
       (/^https?:\/\//.test(c.server || "") ? '<a class="btn-secondary sy-dash" id="syDash" target="_blank" rel="noopener noreferrer" href="' + esc(String(c.server).replace(/\/+$/, "") + "/dashboard/") +
         '">📊 لوحة المتابعة (تقرير مفصّل للوليّ)</a>' : "") +
       '<p class="sy-note">الخروج لا يحذف شيئًا من هذا الجهاز ولا من الحساب.</p></div>';
     openModal(x);
-    syShowSub();
+    syShowSub(); syShowPay();
     document.querySelectorAll("#modalBody input[data-link]").forEach(cb => cb.onchange = () => {
       const c2 = SY.cfg(), id = cb.getAttribute("data-link"); c2.students = c2.students || {};
       const st = c2.students[id] = c2.students[id] || {};
