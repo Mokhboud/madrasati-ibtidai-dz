@@ -1636,7 +1636,7 @@ small.bad{color:#B91C1C}
   function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } }
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
   const settings = Object.assign({ sound: true, volume: 0.7, autoRead: false, bigText: false, reduceMotion: false, name: "" }, loadJSON(SETTINGS_KEY));
-  const meta = Object.assign({ lastDay: "", streak: 0, bestStreak: 0, exams: 0, played: 0, perfect: 0, bestCombo: 0, totalCorrect: 0, badges: [] }, loadJSON(META_KEY));
+  const meta = Object.assign({ lastDay: "", streak: 0, bestStreak: 0, exams: 0, played: 0, perfect: 0, bestCombo: 0, totalCorrect: 0, badges: [], practice: 0, retried: 0, improved: 0, best: {} }, loadJSON(META_KEY));
 
   function applySettings() {
     Sound.enabled = !!settings.sound; Sound.setVolume(settings.volume);
@@ -1702,7 +1702,12 @@ small.bad{color:#B91C1C}
     { id: "combo10", icon: "⚡", title: "لا يُوقَف", desc: "10 إجابات صحيحة متتالية", ok: m => m.bestCombo >= 10 },
     { id: "stars30", icon: "🌟", title: "جامع النجوم", desc: "اجمع 30 نجمة", ok: m => totalStars() >= 30 },
     { id: "streak3", icon: "📅", title: "3 أيام متتالية", desc: "العب 3 أيام متتالية", ok: m => m.bestStreak >= 3 },
-    { id: "streak7", icon: "👑", title: "أسبوع كامل", desc: "العب 7 أيام متتالية", ok: m => m.bestStreak >= 7 }
+    { id: "streak7", icon: "👑", title: "أسبوع كامل", desc: "العب 7 أيام متتالية", ok: m => m.bestStreak >= 7 },
+    // Task 8.12: rewards for effort and improvement, not only for full marks
+    { id: "retry", icon: "💪", title: "لا أستسلم", desc: "أعد محاولة اختبار مرة ثانية", ok: m => (m.retried || 0) >= 1 },
+    { id: "improve", icon: "📈", title: "أتحسّن", desc: "نتيجة أفضل من محاولتك السابقة", ok: m => (m.improved || 0) >= 1 },
+    { id: "practice3", icon: "🎯", title: "متدرّب", desc: "أنهِ 3 تدريبات على دروس", ok: m => (m.practice || 0) >= 3 },
+    { id: "improve5", icon: "🌈", title: "في تقدّم مستمر", desc: "حسّن نتيجتك 5 مرات", ok: m => (m.improved || 0) >= 5 }
   ];
 
   function toast(msg) {
@@ -1720,6 +1725,12 @@ small.bad{color:#B91C1C}
     if (meta.daily.day !== today) meta.daily = { day: today, count: 0 };
     if (finished) meta.daily.count += 1;
     if (finished) { meta.exams += 1; if (s.correct === 10) meta.perfect += 1; }
+    if (finished && s.__practice) meta.practice = (meta.practice || 0) + 1;
+    if (finished && s.examNum && !s.__practice) {                 // trying the same exam again, and doing better, are rewarded
+      meta.best = meta.best || {}; const k = s.grade + "|" + s.term + "|" + s.examNum, prev = meta.best[k];
+      if (prev !== undefined) { meta.retried = (meta.retried || 0) + 1; if (s.correct > prev) meta.improved = (meta.improved || 0) + 1; }
+      if (prev === undefined || s.correct > prev) meta.best[k] = s.correct;
+    }
     meta.totalCorrect += s.correct; meta.bestCombo = Math.max(meta.bestCombo, s.bestCombo);
     const newly = BADGES.filter(b => meta.badges.indexOf(b.id) < 0 && b.ok(meta));
     newly.forEach(b => meta.badges.push(b.id));
@@ -1814,7 +1825,7 @@ small.bad{color:#B91C1C}
     document.getElementById("stReset").onclick = () => {
       if (!confirm("هل تريد مسح كل النتائج والأوسمة من هذا الجهاز؟")) return;
       Object.keys(progress).forEach(k => delete progress[k]); saveProgress();
-      Object.assign(meta, { lastDay: "", streak: 0, bestStreak: 0, exams: 0, played: 0, perfect: 0, bestCombo: 0, totalCorrect: 0, badges: [] }); saveJSON(META_KEY, meta);
+      Object.assign(meta, { lastDay: "", streak: 0, bestStreak: 0, exams: 0, played: 0, perfect: 0, bestCombo: 0, totalCorrect: 0, badges: [], practice: 0, retried: 0, improved: 0, best: {} }); saveJSON(META_KEY, meta);
       updateStarCount(); renderTop(); closeModal(); toast("تم المسح");
     };
   }
@@ -2714,7 +2725,12 @@ small.bad{color:#B91C1C}
     const after = rz && bb && rz.previousElementSibling === bb ? rz : bb;
     if (after && after.nextElementSibling !== box) after.parentNode.insertBefore(box, after.nextSibling);
     const w = PG.weak(selectedGrade)[0];
-    if (!w) { box.hidden = true; box.innerHTML = ""; return; }
+    if (!w) {                                                       // nothing weak yet: suggest a short round of fresh questions (the child can still pick anything else)
+      const fresh = meta.exams === 0 ? "ابدأ من هنا" : "مقترح لك";
+      box.innerHTML = "<b>🌟 " + fresh + ":</b><span>نشاط قصير بأسئلة جديدة تناسب مستواك</span>" +
+        '<button type="button" id="recoGo">▶ ' + PG.g("ابدأ", "ابدئي") + "</button>";
+      box.hidden = false; const go = document.getElementById("recoGo"); if (go) go.onclick = () => bundleReady && startSmart(); return;
+    }
     box.innerHTML = pgRecoHTML(w, selectedGrade, "🎯 مقترح لك:"); box.hidden = false; pgBind(box);
   }
   const _pgShow = showScreen;
