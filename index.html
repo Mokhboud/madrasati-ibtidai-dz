@@ -696,8 +696,11 @@ button{font-family:inherit}
 .rep{width:100%;border-collapse:collapse;font-size:15px}
 .rep th,.rep td{border:2px solid #E2E8F0;padding:6px 8px;text-align:center}
 .rep th{background:#EEF6FF}
-#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:90;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
-.toast{background:#1F2A44;color:#fff;border-radius:999px;padding:10px 18px;font-weight:800;font-size:16px;box-shadow:0 8px 20px rgba(0,0,0,.3);animation:rise .3s ease-out}
+#toast{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);z-index:90;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;width:min(92vw,520px)}
+.toast{background:#1F2A44;color:#fff;border-radius:16px;padding:8px 14px;font-weight:800;font-size:15px;line-height:1.5;text-align:center;max-width:100%;box-shadow:0 6px 16px rgba(0,0,0,.28);animation:rise .3s ease-out}
+.ins-box h3{margin:0 0 10px}.ins-card{background:#F1F8FF;border:2px solid #CFE6FF;border-radius:16px;padding:10px 14px;margin:0 0 10px}
+.ins-card h4{margin:0 0 6px;color:#3B2A8F}.ins-card p,.ins-card li{margin:4px 0;font-size:15px;line-height:1.7}.ins-card ol{margin:4px 0;padding-inline-start:22px}
+.ins-note{font-size:13px;color:#64748B;margin:4px 0 0}
 .big-text .q-text{font-size:31px}.big-text .answer-btn{font-size:27px;min-height:90px}.big-text .coach-say,.big-text .bubble{font-size:19px}
 .reduce-motion *{animation:none!important;transition:none!important}
 @media print{body>*:not(.modal){display:none!important}.modal{position:static!important;background:none!important;display:block!important}.sheet{max-height:none!important;box-shadow:none;border:none;animation:none}.close,.btn-row{display:none!important}}
@@ -732,6 +735,7 @@ button{font-family:inherit}
 .empty{grid-column:1/-1;text-align:center;color:#475569;font-weight:700;background:#fff;border-radius:18px;padding:18px;border:3px dashed #CBD5E1}
 .autol{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:14px;font-weight:700;color:#1F2A44;background:rgba(255,255,255,.9);border-radius:999px;padding:8px 16px;font-size:15px}
 .avs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.avs:not(.grs){display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.avs:not(.grs) button{width:100%;height:auto;aspect-ratio:1/1;min-width:0}
 .avs button{width:50px;height:50px;font-size:27px;border-radius:14px;border:3px solid #E2E8F0;background:#fff;cursor:pointer;padding:0}
 .avs button.on{border-color:#7C5CFC;background:#EDE9FE}
 .avs.grs button{font-size:20px;font-weight:800;color:#1F2A44;font-family:inherit}
@@ -916,6 +920,7 @@ small.bad{color:#B91C1C}
 .photo-btns .tool-btn{font-size:14px;padding:7px 10px;min-height:0;flex:1 1 44%}
 .photo-btns .tool-btn.on{outline:3px solid #7C5CFC}
 .photo-btns .tool-btn:disabled{opacity:.45}
+.ph-hint{display:block;color:#64748B;font-size:13px;line-height:1.6;margin-top:6px}
 </style>
 </head>
 <body>
@@ -1472,6 +1477,7 @@ small.bad{color:#B91C1C}
     }
 
     renderHUD();
+    try { el.feedbackBanner.scrollIntoView({ block: "nearest", behavior: settings.reduceMotion ? "auto" : "smooth" }); } catch (e) { /* ignore */ }
 
     const delay = result.isCorrect ? 1100 : 2600;
     const rzSess = RZ.sess;
@@ -1815,7 +1821,12 @@ small.bad{color:#B91C1C}
 
   function initFeatures() {
     applySettings(); renderTop(); Speech.pick();
-    if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => Speech.pick();
+    if (window.speechSynthesis) {
+      speechSynthesis.onvoiceschanged = () => Speech.pick();
+      // Android Chrome / installed web app: the list of voices can arrive late, or stay empty until the first touch
+      let tries = 0; const wait = setInterval(() => { if (Speech.ready || ++tries > 40) clearInterval(wait); else Speech.pick(); }, 500);
+      ["pointerdown", "touchstart", "click"].forEach(ev => document.addEventListener(ev, () => { if (!Speech.ready) Speech.pick(); }, { passive: true }));
+    }
     const on = (id, fn) => { const e = document.getElementById(id); if (e) e.addEventListener("click", fn); };
     on("btnSettings", openSettings); on("btnBadges", openBadges); on("btnReport", openReport);
     on("btnReviewRes", openReview); on("btnReviewGO", openReview);
@@ -1986,7 +1997,7 @@ small.bad{color:#B91C1C}
       setTimeout(() => {
         const box = document.getElementById("toast"); if (Speech.ready || !box) return;
         const t = document.createElement("div"); t.className = "toast";
-        t.textContent = "🔇 لا يوجد صوت عربي في هذا المتصفح. على الحاسوب استعمل Microsoft Edge، أو افتح البرنامج على هاتف أندرويد.";
+        t.textContent = /Android/i.test(navigator.userAgent) ? "🔇 لا يوجد صوت عربي في الهاتف. ثبّت «العربية» من إعدادات الهاتف ← تحويل النص إلى كلام." : "🔇 لا يوجد صوت عربي هنا. على الحاسوب جرّب Microsoft Edge.";
         box.appendChild(t); setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, 7000);
       }, 1500);
     }
@@ -2080,6 +2091,7 @@ small.bad{color:#B91C1C}
 
   /* ---- settings (adds: boy/girl, spoken encouragement, forget seen questions) ---- */
   openSettings = function () {
+    if (!Speech.ready) Speech.pick();      // look for the Arabic voice again each time the settings open
     const sw = (id, on) => '<label class="sw"><input type="checkbox" id="' + id + '"' + (on ? " checked" : "") + "><span></span></label>";
     const g = settings.gender === "f" ? "f" : "m";
     openModal("<h3>⚙️ الإعدادات</h3>" +
@@ -2296,7 +2308,7 @@ small.bad{color:#B91C1C}
     openModal("<h3>" + (editing ? "✎ تعديل التلميذ" : "➕ تلميذ جديد") + "</h3>" +
       '<div class="row">الاسم<input type="text" id="pfName" maxlength="14" placeholder="اسم التلميذ" value="' + esc(cur.name) + '"></div>' +
       '<div class="row">أنا<div class="seg"><button id="pfBoy" class="' + (g === "m" ? "on" : "") + '">🧒 ولد</button><button id="pfGirl" class="' + (g === "f" ? "on" : "") + '">👧 بنت</button></div></div>' +
-      '<div class="row" style="display:block">صورتي<div class="photo-box"><div class="photo-prev" id="pfPrev"></div><div class="photo-btns"><button type="button" class="tool-btn" id="pfCam">📷 التقاط صورة</button><button type="button" class="tool-btn" id="pfGal">🖼️ من الجهاز</button><button type="button" class="tool-btn" id="pfToon">🎨 شكل كرتوني</button><button type="button" class="tool-btn" id="pfNoPhoto">✖ بلا صورة</button></div></div><input type="file" accept="image/*" capture="user" id="pfFileCam" hidden><input type="file" accept="image/*" id="pfFileGal" hidden><div class="avs" id="pfAnime">' + ANIME.map((a, i) => '<button type="button" data-an="' + i + '" aria-label="شخصية ' + (i + 1) + '"><img class="avimg" alt="" src="' + animeUri(i) + '"></button>').join("") + '</div><div class="avs" id="pfAv">' + AVATARS.map(a => '<button data-av="' + a + '" class="' + (a === av ? "on" : "") + '">' + a + "</button>").join("") + "</div></div>" +
+      '<div class="row" style="display:block">صورتي<div class="photo-box"><div class="photo-prev" id="pfPrev"></div><div class="photo-btns"><button type="button" class="tool-btn" id="pfCam">📷 التقاط صورة</button><button type="button" class="tool-btn" id="pfGal">🖼️ من الجهاز</button><button type="button" class="tool-btn" id="pfToon">🎨 شكل كرتوني</button><button type="button" class="tool-btn" id="pfNoPhoto">✖ بلا صورة</button></div></div><small class="ph-hint">اختر صورة من الجهاز لتُفعَّل «شكل كرتوني»، أو اختر شخصية جاهزة.</small><input type="file" accept="image/*" capture="user" id="pfFileCam" hidden><input type="file" accept="image/*" id="pfFileGal" hidden><div class="avs" id="pfAnime">' + ANIME.map((a, i) => '<button type="button" data-an="' + i + '" aria-label="شخصية ' + (i + 1) + '"><img class="avimg" alt="" src="' + animeUri(i) + '"></button>').join("") + '</div><div class="avs" id="pfAv">' + AVATARS.map(a => '<button data-av="' + a + '" class="' + (a === av ? "on" : "") + '">' + a + "</button>").join("") + "</div></div>" +
       '<div class="row" style="display:block">سنتي الدراسية<div class="avs grs" id="pfGr">' + [0, 1, 2, 3, 4, 5].map(n => '<button data-gr="' + n + '" class="' + (n === gr ? "on" : "") + '">' + (n === 0 ? "تحضيري" : n) + "</button>").join("") + "</div></div>" +
       '<div class="row">رمز سري (4 أرقام) — اختياري<input type="tel" inputmode="numeric" maxlength="4" id="pfPin" placeholder="' + (cur.pin ? "اتركه فارغًا للإبقاء" : "بدون رمز") + '"></div>' +
       '<p class="note">يُحفظ التلميذ ونتائجه على هذا الجهاز فقط. الرمز يمنع الأخ أو الأخت من فتح حسابك، وليس حماية متقدمة.</p>' +
@@ -3438,6 +3450,36 @@ small.bad{color:#B91C1C}
     setTimeout(() => { syChip(); if (SY.on()) SY.syncAll("start"); }, 2500);
   })();
   window.__sy = SY;
+  /* ==== Task 8.11: «📲 تثبيت التطبيق»: plain-language help on the first screen (install choices, offline, updates, school server) ==== */
+  (function () {
+    let deferred = null;                                                    // Chrome offers a one-tap install only when it decides the page is installable
+    window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; });
+    window.addEventListener("appinstalled", () => { deferred = null; const b = document.getElementById("btnInstall"); if (b) b.style.display = "none"; });
+    const installed = () => !!window.RekazAndroid || navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+    function openInstall() {
+      const one = deferred ? '<button class="btn-primary" id="insNow" type="button">📲 ثبّت الآن</button>' : "";
+      openModal('<div class="ins-box"><h3>📲 كيف أُثبّت التطبيق؟</h3>' +
+        '<div class="ins-card"><h4>1) من المتصفح، دون ملف (الأسهل)</h4><ol>' +
+        "<li>افتح رابط التطبيق في <b>Chrome</b> على الهاتف أو اللوحة.</li>" +
+        "<li>اضغط ⋮ ثم <b>«تثبيت التطبيق»</b> (أو «إضافة إلى الشاشة الرئيسية»).</li>" +
+        "<li>تظهر أيقونة «تحدي المعرفة» بين تطبيقات الهاتف.</li></ol>" +
+        "<p><b>يلزم:</b> الإنترنت مرة واحدة فقط. بعدها يعمل <b>بدون إنترنت</b>. وعند توفر نسخة جديدة يظهر زر «تحديث الآن».</p>" + one + "</div>" +
+        '<div class="ins-card"><h4>2) تطبيق أندرويد (ملف APK)</h4>' +
+        "<p>يصلك الملف من المدرسة أو المطوّر. افتحه واسمح للهاتف بالتثبيت من هذا المصدر عندما يسأل.</p>" +
+        "<p><b>يلزم:</b> أندرويد 7 أو أحدث. لا يتحدث وحده: تحتاج ملفاً جديداً لكل إصدار.</p></div>" +
+        '<div class="ins-card"><h4>3) الربط بخادم المدرسة (اختياري)</h4>' +
+        "<p>اللعب لا يحتاج خادماً. للربط: اضغط <b>«☁️ الحساب»</b> واكتب عنوان خادم المدرسة (يبدأ بـ http:// ثم أرقام).</p>" +
+        "<p><b>يلزم:</b> الواي فاي نفسه الذي فيه حاسوب المدرسة، وأن يكون الحاسوب شغّالاً. الاتصال داخل الشبكة المحلية دون تشفير https. وإن انقطع الاتصال يستمر اللعب وتُرسل النتائج لاحقاً.</p></div>" +
+        '<p class="ins-note">آيفون: في Safari اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية» (لم يُجرَّب هنا).</p></div>');
+      const n = document.getElementById("insNow");
+      if (n) n.onclick = () => { const d = deferred; deferred = null; closeModal(); if (d) { d.prompt(); } };
+    }
+    const tools = document.querySelector("#screen-login .home-tools");
+    if (tools && !document.getElementById("btnInstall") && !installed()) {
+      const b = document.createElement("button"); b.className = "tool-btn"; b.id = "btnInstall"; b.type = "button"; b.textContent = "📲 تثبيت التطبيق";
+      tools.appendChild(b); b.addEventListener("click", openInstall);
+    }
+  })();
   document.getElementById("btnExamsBack").addEventListener("click", () => showScreen("home"));
   document.getElementById("btnRetryGO").addEventListener("click", () => (smartMode ? startSmart() : startExam(currentExam)));
   document.getElementById("btnRetryRes").addEventListener("click", () => (smartMode ? startSmart() : startExam(currentExam)));
