@@ -711,6 +711,28 @@ button{font-family:inherit}
 .sim-ch.ok{border-color:#16A34A;background:#DCFCE7}.sim-ch.no{border-color:#DC2626;background:#FEE2E2}.sim-ch:disabled{cursor:default}
 .sim-fb{font-weight:800;font-size:17px;margin:6px 0}.sim-fb.good{color:#15803D}.sim-fb.bad{color:#B91C1C}
 .sim-sk{font-size:14px;font-weight:800;color:#6D28D9;background:#EDE9FE;border-radius:12px;padding:3px 10px;display:inline-block}
+/* Task 8.14: assignment card on the home screen */
+.asg-box{margin:8px auto 4px;max-width:520px;background:#EFF6FF;border:3px solid #93C5FD;border-radius:18px;padding:10px 12px}
+.asg-box b{display:block;color:#1E3A8A;font-size:15px;margin-bottom:6px}
+.asg-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0;font-size:14px;color:#1F2A44;line-height:1.4}
+.asg-row button{flex:none;min-height:44px;border:0;border-radius:12px;background:#2563EB;color:#fff;font-weight:900;padding:8px 14px;font-family:inherit;font-size:15px;cursor:pointer}
+/* Task 8.14: high contrast (a switch in the settings). Plain white and black, thick borders, colour never the only signal (✓ / ✗ stay). */
+body.high-contrast{background:#fff!important;color:#000!important}
+html:has(body.high-contrast){background:#fff!important}
+.high-contrast .scenery,.high-contrast .bg-numerals{display:none!important}
+.high-contrast .answer-btn{background:#fff!important;color:#000!important;border:4px solid #000!important;box-shadow:none!important}
+.high-contrast .answer-btn.correct{background:#fff!important;border-color:#005A00!important;outline:5px solid #005A00;color:#000!important}
+.high-contrast .answer-btn.wrong{background:#fff!important;border-color:#B00000!important;outline:5px dashed #B00000;color:#000!important}
+.high-contrast .answer-btn.correct::after{content:"✓ صحيح";color:#005A00;font-weight:900;font-size:18px}
+.high-contrast .answer-btn.wrong::after{content:"✗";color:#B00000;position:absolute;left:10px;top:50%;margin-top:-14px;font-size:26px;font-weight:900}
+.high-contrast .q-text,.high-contrast .coach-say,.high-contrast .bubble,.high-contrast .sub,.high-contrast small,.high-contrast .note{color:#000!important}
+.high-contrast .modal .sheet,.high-contrast .modal-card,.high-contrast #modal>div{background:#fff!important;color:#000!important}
+.high-contrast .chip,.high-contrast .tool-btn,.high-contrast .seg button,.high-contrast .pg-reco,.high-contrast .asg-box{border:3px solid #000!important;color:#000!important;background:#fff!important}
+.high-contrast .seg button.on,.high-contrast .pg-reco button,.high-contrast .asg-row button{background:#000!important;color:#fff!important}
+.high-contrast button:focus-visible,.high-contrast input:focus-visible{outline:4px solid #0033CC!important;outline-offset:2px}
+/* Task 8.14: the plain-words state box of the account window */
+.sy-state2{margin:6px 0 12px;padding:10px 12px;border-radius:14px;border:3px solid #86EFAC;background:#F0FDF4;color:#14532D;line-height:1.6;font-size:14.5px}
+.sy-state2.off{border-color:#CBD5E1;background:#F8FAFC;color:#1F2A44}.sy-state2.wait{border-color:#FCD34D;background:#FFFBEB;color:#78350F}.sy-state2.bad{border-color:#FCA5A5;background:#FEF2F2;color:#7F1D1D}
 </style>
 <style id="features2-css">
 .exam-cell.next{box-shadow:0 0 0 5px #FFD58A;animation:nextpulse 1.3s ease-in-out infinite;position:relative}
@@ -1642,7 +1664,8 @@ small.bad{color:#B91C1C}
   function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k) || "{}") || {}; } catch (e) { return {}; } }
   function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } }
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-  const settings = Object.assign({ sound: true, volume: 0.7, autoRead: false, bigText: false, reduceMotion: false, name: "" }, loadJSON(SETTINGS_KEY));
+  const settings = Object.assign({ sound: true, volume: 0.7, autoRead: false, bigText: false, reduceMotion: false, highContrast: false, speechRate: "normal", name: "" }, loadJSON(SETTINGS_KEY));
+  function speechRate(base) { const m = { slow: 0.75, normal: 1, fast: 1.25 }[settings.speechRate] || 1; return Math.max(0.5, Math.min(1.5, base * m)); }   // Task 8.14: read-aloud speed
   const meta = Object.assign({ lastDay: "", streak: 0, bestStreak: 0, exams: 0, played: 0, perfect: 0, bestCombo: 0, totalCorrect: 0, badges: [], practice: 0, retried: 0, improved: 0, best: {} }, loadJSON(META_KEY));
 
   function applySettings() {
@@ -1675,7 +1698,7 @@ small.bad{color:#B91C1C}
       if (!this.ready || !window.speechSynthesis) return;
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(this.clean(text));
-      u.voice = this.voice; u.lang = this.voice.lang; u.rate = 0.85; u.pitch = 1.05;
+      u.voice = this.voice; u.lang = this.voice.lang; u.rate = speechRate(0.85); u.pitch = 1.05;
       speechSynthesis.speak(u);
     },
     stop() { if (window.speechSynthesis) speechSynthesis.cancel(); }
@@ -2024,7 +2047,7 @@ small.bad{color:#B91C1C}
     if (!settings.voicePraise || !this.ready || !window.speechSynthesis) return;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(this.clean(text));
-    u.voice = this.voice; u.lang = this.voice.lang; u.rate = 0.95; u.pitch = 1.25;
+    u.voice = this.voice; u.lang = this.voice.lang; u.rate = speechRate(0.95); u.pitch = 1.25;
     speechSynthesis.speak(u);
   };
 
@@ -2032,6 +2055,7 @@ small.bad{color:#B91C1C}
     Sound.enabled = !!settings.sound; Sound.setVolume(settings.volume);
     document.body.classList.toggle("big-text", !!settings.bigText);
     document.body.classList.toggle("reduce-motion", !!settings.reduceMotion);
+    document.body.classList.toggle("high-contrast", !!settings.highContrast);
     const m = document.getElementById("btnMute"); if (m) m.textContent = settings.sound ? "🔊" : "🔇";
     const b = document.querySelector("#screen-home .bubble"); if (b) b.innerHTML = ph(P().hello) + "<br>هيا نلعب بالأرقام ونجمع النجوم ⭐";
     PRAISE.length = 0; P().praise.forEach(t => PRAISE.push(ph(t)));
@@ -2123,6 +2147,9 @@ small.bad{color:#B91C1C}
       '<div class="row"><span>قراءة الأسئلة تلقائيًّا<small>تعمل إذا توفّر صوت عربي</small></span>' + sw("stRead", settings.autoRead) + "</div>" +
       '<div class="row">خط أكبر' + sw("stBig", settings.bigText) + "</div>" +
       '<div class="row">حركات أقل' + sw("stMotion", settings.reduceMotion) + "</div>" +
+      '<div class="row">ألوان أوضح (تباين عالٍ)' + sw("stContrast", settings.highContrast) + "</div>" +
+      '<div class="row">سرعة القراءة بصوت عالٍ<div class="seg" id="stRate" role="group" aria-label="سرعة القراءة">' +
+        [["slow", "🐢 بطيئة"], ["normal", "عادية"], ["fast", "🐇 سريعة"]].map(r => '<button type="button" data-r="' + r[0] + '" class="' + ((settings.speechRate || "normal") === r[0] ? "on" : "") + '" aria-pressed="' + ((settings.speechRate || "normal") === r[0]) + '">' + r[1] + "</button>").join("") + "</div></div>" +
       '<div class="btn-row"><button class="tool-btn" id="stTest">🔔 جرّب الصوت</button><button class="tool-btn" id="stForget">🌱 أعد الأسئلة الجديدة</button><button class="tool-btn btn-danger" id="stReset">🗑️ مسح تقدّمي</button></div>');
     const save = () => { saveJSON(SETTINGS_KEY, settings); applySettings(); };
     const bind = (id, ev, fn) => { document.getElementById(id)[ev] = fn; };
@@ -2135,6 +2162,12 @@ small.bad{color:#B91C1C}
     bind("stRead", "onchange", e => { settings.autoRead = e.target.checked; save(); });
     bind("stBig", "onchange", e => { settings.bigText = e.target.checked; save(); });
     bind("stMotion", "onchange", e => { settings.reduceMotion = e.target.checked; save(); });
+    bind("stContrast", "onchange", e => { settings.highContrast = e.target.checked; save(); });
+    document.querySelectorAll("#stRate button").forEach(b => { b.onclick = () => {
+      settings.speechRate = b.getAttribute("data-r"); save();
+      document.querySelectorAll("#stRate button").forEach(x => { const on = x === b; x.className = on ? "on" : ""; x.setAttribute("aria-pressed", on); });
+      Speech.say(ph(rnd(P().praise)));                                   // hear the new speed at once
+    }; });
     bind("stTest", "onclick", () => { Sound.success(5); setTimeout(() => Sound.unlock(), 500); Speech.say(ph(rnd(P().praise))); });
     bind("stForget", "onclick", () => { seen = {}; saveJSON(SEEN_KEY, seen); updateNewCount(); toast("🌱 صارت كل الأسئلة جديدة"); });
     bind("stReset", "onclick", () => {
@@ -2234,7 +2267,7 @@ small.bad{color:#B91C1C}
   const PROFILES_KEY = "rekazedu_profiles_v1", LAST_KEY = "rekazedu_last_profile", AUTO_KEY = "rekazedu_autologin";
   const BASE = { store: "rekazedu_math_progress_v1", settings: "rekazedu_settings_v1", meta: "rekazedu_meta_v1", seen: "rekazedu_seen_v1" };
   const AVATARS = ["🦁", "🐯", "🐼", "🐨", "🦊", "🐸", "🐙", "🦄"];
-  const DEFAULT_SETTINGS = { sound: true, volume: 0.7, autoRead: false, bigText: false, reduceMotion: false, name: "", gender: "m", voicePraise: true, onboarded: true };
+  const DEFAULT_SETTINGS = { sound: true, volume: 0.7, autoRead: false, bigText: false, reduceMotion: false, highContrast: false, speechRate: "normal", name: "", gender: "m", voicePraise: true, onboarded: true };
   const DEFAULT_META = { lastDay: "", streak: 0, bestStreak: 0, exams: 0, played: 0, perfect: 0, bestCombo: 0, totalCorrect: 0, badges: [], daily: { day: "", count: 0 } };
   let ACTIVE = null;
   function getProfiles() { try { const v = JSON.parse(localStorage.getItem(PROFILES_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
@@ -3204,6 +3237,10 @@ small.bad{color:#B91C1C}
         Object.keys(poolCache).forEach(k => delete poolCache[k]);
         try { updateStarCount(); renderTop(); } catch (e) { /* screen not ready */ }
       }
+      try {                                                                 // 5. work the teacher gave to the child's class (Task 8.14); an older server has no such route
+        const r5 = await this.api("GET", "/students/" + sid + "/assignments");
+        if (r5 && Array.isArray(r5.assignments)) { ASG.put(sid, r5.assignments); if (ACTIVE && ACTIVE.id === sid) try { asgHome(); } catch (e) { /* home not ready */ } }
+      } catch (e) { if (e.status === 401 || e.status === 410) throw e; }
       st.last = Date.now(); this.put(c);
     },
     async syncAll(reason) {
@@ -3247,7 +3284,7 @@ small.bad{color:#B91C1C}
       const el = document.getElementById(id); if (!el) return;
       el.hidden = !show; if (!show) return;
       el.className = "chip sy-chip " + (SY.status === "error" ? "bad" : n ? "wait" : "good");
-      el.textContent = SY.status === "sync" ? "☁️ جارٍ الحفظ…" : SY.status === "error" ? "⚠️ تعذّرت المزامنة" + (n ? " (" + n + ")" : "")
+      el.textContent = SY.status === "sync" ? "☁️ جارٍ الحفظ…" : (SY.status === "offline" || navigator.onLine === false) ? "📴 بلا اتصال" + (n ? " (" + n + ")" : "") : SY.status === "error" ? "⚠️ تعذّرت المزامنة" + (n ? " (" + n + ")" : "")
         : n ? "☁️ " + n + " بانتظار الإنترنت" : "☁️ محفوظ في الحساب";
     });
   }
@@ -3357,10 +3394,22 @@ small.bad{color:#B91C1C}
   }
   function syRoleName(r) { return { parent: "وليّ", teacher: "معلّم", school_admin: "إدارة المدرسة", admin: "مدير المنصّة" }[r] || r; }
 
+  // Task 8.14: one box, in plain words, at the top of the account window: where the data is NOW and what to do (for parents and teachers)
+  function syStateHtml() {
+    const on = SY.on(), n = on ? SY.pending() : 0, c = SY.cfg();
+    const off = navigator.onLine === false || SY.status === "offline";
+    let cls = "good", t;
+    if (!on) { cls = "off"; t = "📴 <b>بلا حساب:</b> التطبيق يعمل كاملًا بلا إنترنت، وكل النتائج محفوظة <b>على هذا الجهاز فقط</b>. لحفظها في حساب الوليّ أو حاسوب المدرسة سجّل الدخول أدناه."; }
+    else if (SY.status === "sync") { cls = "wait"; t = "☁️ <b>جارٍ الإرسال…</b> لا تُغلق التطبيق لحظات."; }
+    else if (off) { cls = "wait"; t = "📴 <b>لا يوجد اتصال الآن.</b> اللعب مستمر والنتائج محفوظة على هذا الجهاز، وتُرسل وحدها عند عودة الاتصال." + (n ? " بانتظار الإرسال: <b>" + n + "</b>." : ""); }
+    else if (SY.status === "error") { cls = "bad"; t = "⚠️ <b>تعذّر الوصول إلى الخادم.</b> إن كان حاسوب المدرسة فتأكّد أنه يعمل وأن هذا الجهاز على نفس شبكة الواي فاي. <b>لم يضع شيء:</b> النتائج محفوظة هنا" + (n ? " (" + n + " بانتظار الإرسال)" : "") + "." + (SY.lastError ? '<br><small dir="auto">' + esc(SY.lastError) + "</small>" : ""); }
+    else { t = "✅ <b>كل شيء محفوظ في الحساب.</b>" + (n ? " بانتظار الإرسال: <b>" + n + "</b>." : "") + (c.lastSync ? "<br><small>آخر مزامنة: " + esc(new Date(c.lastSync).toLocaleString("ar-DZ")) + "</small>" : ""); }
+    return '<p class="sy-state2 ' + cls + '" role="status">' + t + "</p>";
+  }
   async function openAccount() {
     const c = SY.cfg();
     if (!SY.on()) {
-      openModal('<div class="sy-box"><h3>☁️ حساب الوليّ أو المعلّم</h3>' +
+      openModal('<div class="sy-box"><h3>☁️ حساب الوليّ أو المعلّم</h3>' + syStateHtml() +
         '<p class="sy-note">اختياري: يحفظ نتائج الأطفال في حسابك ويجمعها من كل أجهزتك. بدون حساب يعمل التطبيق كما هو على هذا الجهاز.</p>' +
         '<label>عنوان الخادم<input type="url" id="syServer" dir="ltr" placeholder="https://… أو http://192.168.…:8080" value="' + esc(c.server || SY.DEFAULT_SERVER) + '"></label>' +
         '<label>البريد الإلكتروني<input type="email" id="syEmail" dir="ltr" autocomplete="username" value="' + esc(c.lastEmail || "") + '"></label>' +
@@ -3404,6 +3453,7 @@ small.bad{color:#B91C1C}
     if (!isParent) { try { classes = (await SY.api("GET", "/classes")).classes || []; } catch (e) { classes = []; } }
     const n = SY.pending();
     let x = '<div class="sy-box"><h3>☁️ ' + esc(c.user.display_name) + " <small>(" + syRoleName(c.user.role) + ")</small></h3>" +
+      syStateHtml() +
       '<p class="sy-note" dir="ltr">' + esc(c.user.email) + " · " + esc(c.server) + "</p>" +
       '<p class="sy-state ' + (SY.status === "error" ? "bad" : n ? "wait" : "good") + '">' +
       (SY.status === "sync" ? "⏳ جارٍ المزامنة…" : SY.status === "error" ? "⚠️ " + esc(SY.lastError || "تعذّرت المزامنة") + " — ستُعاد المحاولة تلقائيًا"
@@ -3547,6 +3597,48 @@ small.bad{color:#B91C1C}
     document.getElementById("simBack").onclick = openReview;
     document.getElementById("simNext").onclick = () => simOpen(i);
   }
+
+  /* ==== Task 8.14: «📌 واجب من معلّمك»: work a teacher gave to the pupil's class. The list is fetched while the adult account syncs
+     (GET /students/<id>/assignments, decided by the server's permissions) and kept on the device, so it shows offline.
+     Whether it is done is read from the pupil's own finished attempts on the device as well as from the server's answer.
+     Nothing about the pupil is sent for this: the app only asks. ==== */
+  const ASG = {
+    KEY: "rekazedu_assign_v1",
+    key(sid) { return this.KEY + ":" + sid; },
+    get(sid) { try { const v = JSON.parse(localStorage.getItem(this.key(sid)) || "null"); return v && Array.isArray(v.list) ? v : { at: 0, list: [] }; } catch (e) { return { at: 0, list: [] }; } },
+    put(sid, list) { try { localStorage.setItem(this.key(sid), JSON.stringify({ at: Date.now(), list: list })); } catch (e) { /* storage unavailable */ } },
+    madeAt(a) { const t = Date.parse(a.created_at || ""); return isNaN(t) ? 0 : t; },
+    doneLocal(a) {                                           // a finished attempt of the same skill / exam made after the assignment
+      const t0 = this.madeAt(a);
+      return PG.history().some(h => h && h.done && h.t >= t0 && (a.kind === "skill"
+        ? h.mode === "practice" && h.skill === a.skill
+        : h.mode === "exam" && h.sub === a.subject && h.g === a.grade_key && String(h.term) === String(a.term) && h.exam === a.exam));
+    },
+    open(sid) { return this.get(sid).list.filter(a => a && !a.done && !this.doneLocal(a)); },
+    start(a) {
+      if (!bundleReady) { toast("انتظر قليلًا حتى تجهز الأسئلة"); return; }
+      if (a.kind === "skill") { pgPractice(a.grade_key, a.skill); return; }
+      selectSubject(PG.sub(a.grade_key)); selectGrade(PG.gnum(a.grade_key)); selectedTerm = String(a.term);
+      startExam(a.exam);
+    }
+  };
+  function asgHome() {
+    let box = document.getElementById("homeAssign");
+    const reco = document.getElementById("homeReco"), home = document.getElementById("screen-home");
+    if (!home) return;
+    if (!box) { box = document.createElement("div"); box.id = "homeAssign"; box.className = "asg-box"; box.hidden = true; }
+    if (reco && reco.nextElementSibling !== box) reco.parentNode.insertBefore(box, reco.nextSibling);
+    const sid = typeof ACTIVE !== "undefined" && ACTIVE ? ACTIVE.id : "";
+    const list = sid ? ASG.open(sid).slice(0, 3) : [];
+    if (!list.length) { box.hidden = true; box.innerHTML = ""; return; }
+    box.innerHTML = "<b>📌 " + PG.g("واجب من معلّمك", "واجب من معلّمتك") + ":</b>" + list.map((a, i) =>
+      '<div class="asg-row"><span>' + esc(a.title) + (a.due ? " <small>⏰ " + esc(a.due) + "</small>" : "") + '</span><button type="button" data-i="' + i + '">▶ ' + PG.g("ابدأ", "ابدئي") + "</button></div>").join("");
+    box.hidden = false;
+    box.querySelectorAll("button[data-i]").forEach(b => { b.onclick = () => ASG.start(list[+b.getAttribute("data-i")]); });
+  }
+  const _asgShow = showScreen;
+  showScreen = function (name) { _asgShow(name); if (name === "home") { try { asgHome(); } catch (e) { /* never block the home screen */ } } };
+  window.__asg = ASG;
   document.getElementById("btnExamsBack").addEventListener("click", () => showScreen("home"));
   document.getElementById("btnRetryGO").addEventListener("click", () => (smartMode ? startSmart() : startExam(currentExam)));
   document.getElementById("btnRetryRes").addEventListener("click", () => (smartMode ? startSmart() : startExam(currentExam)));
@@ -3674,7 +3766,7 @@ small.bad{color:#B91C1C}
 /* two home columns on wide landscape screens; the original phone order is restored when the screen narrows */
 (function () {
   var mq = window.matchMedia ? window.matchMedia("(min-width:1000px) and (orientation:landscape)") : null;
-  var A = ".brandbar,.topbar,.hero,#resumeBox,#homeReco,.home-tools,.chips", TAIL = ".home-tools,.chips";
+  var A = ".brandbar,.topbar,.hero,#resumeBox,#homeReco,#homeAssign,.home-tools,.chips", TAIL = ".home-tools,.chips";
   function card() { return document.querySelector("#screen-home .home-card"); }
   function wrap() {
     var c = card(); if (!c || c.classList.contains("lay2")) return;
