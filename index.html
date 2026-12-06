@@ -733,6 +733,8 @@ html:has(body.high-contrast){background:#fff!important}
 /* Task 8.14: the plain-words state box of the account window */
 .sy-state2{margin:6px 0 12px;padding:10px 12px;border-radius:14px;border:3px solid #86EFAC;background:#F0FDF4;color:#14532D;line-height:1.6;font-size:14.5px}
 .sy-state2.off{border-color:#CBD5E1;background:#F8FAFC;color:#1F2A44}.sy-state2.wait{border-color:#FCD34D;background:#FFFBEB;color:#78350F}.sy-state2.bad{border-color:#FCA5A5;background:#FEF2F2;color:#7F1D1D}
+/* Task 8.15: optional features section of the adult account window */
+.ent-row{margin:8px 0;padding:8px 10px;border-radius:14px;background:#F8FAFC;border:2px solid #E2E8F0}.ent-row b{display:block;color:#1F2A44}.ent-row small{display:block;color:#475569;margin:2px 0 4px}.ent-row .sy-state2{margin:4px 0 0}
 </style>
 <style id="features2-css">
 .exam-cell.next{box-shadow:0 0 0 5px #FFD58A;animation:nextpulse 1.3s ease-in-out infinite;position:relative}
@@ -3272,7 +3274,7 @@ small.bad{color:#B91C1C}
     },
     schedule() { clearTimeout(this.timer); this.retry = Math.min(this.retry + 1, 6); this.timer = setTimeout(() => this.syncAll("retry"), Math.min(600000, 15000 * Math.pow(2, this.retry - 1))); },
     soon() { clearTimeout(this.timer); this.timer = setTimeout(() => this.syncAll("soon"), 2000); },
-    logoutLocal() { const c = this.cfg(); delete c.token; delete c.user; c.students = {}; this.put(c); this.status = "off"; syChip(); }
+    logoutLocal() { const c = this.cfg(); delete c.token; delete c.user; delete c.sub; delete c.ent; c.students = {}; this.put(c); this.status = "off"; syChip(); }
   };
 
   function syChip() {
@@ -3467,14 +3469,14 @@ small.bad{color:#B91C1C}
       return '<div class="pg-row"><span class="nm">' + esc(p.avatar || "") + " " + esc(p.name) + (st.err ? '<br><small class="bad">' + esc(st.err) + "</small>" : "") + "</span>" + sel +
         '<label class="sw"><input type="checkbox" data-link="' + esc(p.id) + '"' + (st.on ? " checked" : "") + "><span></span></label></div>";
     }).join("") : '<p class="sy-note">لا يوجد تلاميذ في هذا الجهاز بعد.</p>';
-    x += '<h4 class="pg-h">🔑 الاشتراك</h4><div id="sySub"><p class="sy-note">⏳ …</p></div><div id="syPay"></div>';
+    x += '<h4 class="pg-h">🔑 الاشتراك</h4><div id="sySub"><p class="sy-note">⏳ …</p></div><div id="syPay"></div><div id="syEnt"></div>';
     x += '<div id="syRemote"></div><div class="sy-msg" id="syMsg"></div>' +
       '<div class="bk-actions"><button class="btn-primary" id="syNow">🔄 مزامنة الآن</button><button class="btn-secondary" id="syOut">🚪 الخروج من الحساب</button></div>' +
       (/^https?:\/\//.test(c.server || "") ? '<a class="btn-secondary sy-dash" id="syDash" target="_blank" rel="noopener noreferrer" href="' + esc(String(c.server).replace(/\/+$/, "") + "/dashboard/") +
         '">📊 لوحة المتابعة (تقرير مفصّل للوليّ)</a>' : "") +
       '<p class="sy-note">الخروج لا يحذف شيئًا من هذا الجهاز ولا من الحساب.</p></div>';
     openModal(x);
-    syShowSub(); syShowPay();
+    syShowSub(); syShowPay(); try { entShow(); } catch (e) { /* the optional section never blocks the account window */ }
     document.querySelectorAll("#modalBody input[data-link]").forEach(cb => cb.onchange = () => {
       const c2 = SY.cfg(), id = cb.getAttribute("data-link"); c2.students = c2.students || {};
       const st = c2.students[id] = c2.students[id] || {};
@@ -3639,6 +3641,82 @@ small.bad{color:#B91C1C}
   const _asgShow = showScreen;
   showScreen = function (name) { _asgShow(name); if (name === "home") { try { asgHome(); } catch (e) { /* never block the home screen */ } } };
   window.__asg = ASG;
+
+  /* ==== Task 8.15: optional paid FEATURES: the app side of the entitlement design (nothing is for sale yet; no payment is processed here).
+     Rules this file keeps:
+       * Core learning is free and never asks this module anything. ENT.coreFree is a constant, and no pupil screen calls ENT.
+       * The SERVER decides (GET /entitlements). What is kept on the device is only a copy to SHOW and a hint for offline use:
+         it is never proof of payment, it belongs to one account, and it is erased when that account signs out.
+       * Shown only to a signed-in adult (parent / teacher) inside the account window.
+       * Views: loading · active · grace · expired · none · planned · offline (cached answer) · unavailable (no answer yet). ==== */
+  const ENT = {
+    coreFree: true,
+    cached() { const c = SY.cfg(), e = c.ent; return e && c.user && e.uid === c.user.id && Array.isArray(e.features) ? e : null; },
+    async fetch() {
+      const r = await SY.api("GET", "/entitlements?lang=ar"), c = SY.cfg();
+      c.ent = { uid: c.user.id, at: new Date().toISOString(), server_time: r.server_time, offline_days: r.offline_days || 14, features: r.features || [] }; SY.put(c);
+      return c.ent;
+    },
+    /* what to show for one feature: {kind, ...} where kind is one of loading|unavailable|checking-<access> (saved copy while asking)|offline-<access>|<access>|planned */
+    view(f, phase) {
+      if (!f) return { kind: phase === "loading" ? "loading" : "unavailable" };
+      if (f.offer === "planned") return { kind: "planned" };
+      return { kind: (phase === "offline" ? "offline-" : phase === "loading" ? "checking-" : "") + f.access };
+    },
+    /* for a FUTURE paid content already downloaded: may it still be opened while there is no connection?
+       Only while the cached server answer said "entitled" AND the paid period (+ grace) has not ended AND the answer is not older than offline_days. A hint, never a proof. */
+    allowedOffline(code) {
+      const e = this.cached(); if (!e) return false;
+      const f = e.features.find(x => x.code === code); if (!f || !f.entitled) return false;
+      const end = Date.parse(f.grace_until || f.ends_at || ""), seen = Date.parse(e.at || "");
+      if (isNaN(end) || isNaN(seen)) return false;
+      return Date.now() < Math.min(end, seen + (e.offline_days || 14) * 86400000);
+    },
+    day(v) { return v ? new Date(v).toLocaleDateString("ar-DZ-u-nu-latn", { year: "numeric", month: "2-digit", day: "2-digit" }) : ""; },
+    text(f, k) {
+      const d = this.day.bind(this), free = " اللعب والتمارين والتقدّم تبقى مجانية.";
+      switch (k) {
+        case "loading": return "⏳ جارٍ التحقق من الخادم…";
+        case "unavailable": return "تعذّر التحقق الآن. كل التعلّم الأساسي يعمل كالمعتاد، وسنحاول من جديد عند عودة الاتصال.";
+        case "planned": return "🔜 قريبًا. لا شيء يلزمك الآن." + free;
+        case "active": return "✅ مفعّلة حتى " + d(f.ends_at) + (f.via === "school" ? " (عن طريق المدرسة)" : "");
+        case "grace": return "⚠️ انتهى الاشتراك في " + d(f.ends_at) + ". مهلة قصيرة للتجديد حتى " + d(f.grace_until) + ".";
+        case "expired": return "⛔ انتهى الاشتراك في " + d(f.ends_at) + ". يمكن للوليّ التجديد." + free;
+        default: return "غير مفعّلة." + free;                                    // none | not_in_plan
+      }
+    },
+    html(phase, e) {
+      const list = e ? e.features : [];
+      let h = '<h4 class="pg-h">⭐ ميزات إضافية اختيارية <small>(للوليّ أو المعلّم)</small></h4>' +
+        '<p class="sy-note">كل الدروس والتمارين والاختبارات والتقدّم <b>مجانية دائمًا</b> ولا تتوقف على هذه الميزات.</p>';
+      if (phase === "unavailable" && !e) h += '<p class="sy-state2 wait" role="status">' + this.text(null, "unavailable") + "</p>";
+      else if (phase === "loading" && !e) h += '<p class="sy-state2 wait" role="status">' + this.text(null, "loading") + "</p>";
+      else if (!list.length) h += '<p class="sy-note">لا توجد ميزات إضافية معروضة الآن. كل ما في التطبيق مجاني.</p>';
+      else {
+        h += list.map(f => {
+          const v = this.view(f, phase), k = v.kind.replace(/^(offline|checking)-/, ""), cls = k === "active" ? "good" : k === "expired" ? "bad" : "wait";
+          return '<div class="ent-row" data-code="' + esc(f.code) + '" data-kind="' + esc(v.kind) + '"><b dir="auto">' + esc(f.name) + "</b>" +
+            (f.description ? '<small dir="auto">' + esc(f.description) + "</small>" : "") + '<p class="sy-state2 ' + cls + '" role="status">' + this.text(f, k) + "</p></div>";
+        }).join("");
+      }
+      if (phase === "loading" && e) h += '<p class="sy-note">⏳ جارٍ التحقق من الخادم… (الحالة أدناه هي آخر حالة محفوظة)</p>';
+      if (phase === "offline" && e) h += '<p class="sy-note">📴 لا يوجد اتصال الآن. هذه آخر حالة محفوظة (' + esc(this.day(e.at)) + ") وستُحدَّث عند عودة الاتصال.</p>";
+      if (phase === "unavailable" && e) h += '<p class="sy-note">تعذّر الوصول إلى الخادم. سنحدّث الحالة عند عودة الاتصال.</p>';
+      return h;
+    }
+  };
+  async function entShow() {
+    const box = () => document.getElementById("syEnt"); if (!box() || !SY.on()) return;
+    box().innerHTML = ENT.html("loading", ENT.cached());
+    let phase = "live", e;
+    try { e = await ENT.fetch(); }
+    catch (err) {
+      if (err && err.status === 401) return;                                      // the session ended: the account window handles it
+      e = ENT.cached(); phase = e ? "offline" : "unavailable";
+    }
+    if (box()) box().innerHTML = ENT.html(phase, e);                              // the window may have been redrawn while waiting: use the live one
+  }
+  window.__ent = ENT;
   document.getElementById("btnExamsBack").addEventListener("click", () => showScreen("home"));
   document.getElementById("btnRetryGO").addEventListener("click", () => (smartMode ? startSmart() : startExam(currentExam)));
   document.getElementById("btnRetryRes").addEventListener("click", () => (smartMode ? startSmart() : startExam(currentExam)));
