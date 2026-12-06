@@ -735,6 +735,13 @@ html:has(body.high-contrast){background:#fff!important}
 .sy-state2.off{border-color:#CBD5E1;background:#F8FAFC;color:#1F2A44}.sy-state2.wait{border-color:#FCD34D;background:#FFFBEB;color:#78350F}.sy-state2.bad{border-color:#FCA5A5;background:#FEF2F2;color:#7F1D1D}
 /* Task 8.15: optional features section of the adult account window */
 .ent-row{margin:8px 0;padding:8px 10px;border-radius:14px;background:#F8FAFC;border:2px solid #E2E8F0}.ent-row b{display:block;color:#1F2A44}.ent-row small{display:block;color:#475569;margin:2px 0 4px}.ent-row .sy-state2{margin:4px 0 0}
+
+/* Task 8.16: lock screen after the free trial (adult wording, no price, no payment button) */
+#gateLock{position:fixed;inset:0;z-index:70;background:linear-gradient(160deg,#fff7e6,#e8f5f1);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}
+#gateLock .gate-card{max-width:440px;width:100%;background:#fff;border-radius:22px;padding:22px 20px;box-shadow:0 10px 30px rgba(0,0,0,.12);text-align:center}
+#gateLock .gate-ic{font-size:54px}#gateLock h2{margin:6px 0 10px}#gateLock p{line-height:1.8;margin:6px 0}
+#gateLock button{display:block;width:100%;margin:10px 0 0;min-height:48px}
+body.gate-locked{overflow:hidden}
 </style>
 <style id="features2-css">
 .exam-cell.next{box-shadow:0 0 0 5px #FFD58A;animation:nextpulse 1.3s ease-in-out infinite;position:relative}
@@ -2949,7 +2956,7 @@ small.bad{color:#B91C1C}
       const out = {};
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.indexOf("rekazedu_") === 0 && k !== this.PRE && k !== this.LAST && k !== "rekazedu_sync_v1") out[k] = localStorage.getItem(k);   // the account token never goes into a backup file
+        if (k && k.indexOf("rekazedu_") === 0 && k !== this.PRE && k !== this.LAST && k !== "rekazedu_sync_v1" && k !== "rekazedu_gate_v1") out[k] = localStorage.getItem(k);   // the account token never goes into a backup file
       }
       return out;
     },
@@ -3030,7 +3037,7 @@ small.bad{color:#B91C1C}
       theirs.forEach(p => { if (!ids.has(p.id)) { list.push(p); rep.added.push(p.name); ids.add(p.id); } });
       const put = (k, v) => localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v));
       Object.keys(inc).forEach(k => {
-        if (k === PROFILES_KEY) return;
+        if (k === PROFILES_KEY || k === "rekazedu_gate_v1") return;   // the trial clock belongs to this device: a restored file can never reset it
         const have = Object.prototype.hasOwnProperty.call(cur, k);
         if (!have) { put(k, inc[k]); return; }
         if (k.indexOf(BASE.store) === 0) { const m = this.mergeProgress(this.J(cur[k], {}), this.J(inc[k], {})); rep.merged += m[1]; put(k, m[0]); }
@@ -3297,6 +3304,7 @@ small.bad{color:#B91C1C}
   async function syFetchSub() {
     const r = await SY.api("GET", "/subscription"), s = r.subscription, c = SY.cfg();
     c.sub = { status: s.status, plan: s.plan, ends_at: s.ends_at, grace_until: s.grace_until || null, via: s.via || null, at: new Date().toISOString() }; SY.put(c);
+    try { GATE.refresh(); } catch (e) {}
     return c.sub;
   }
   function syFmtSub(s, cached) {
@@ -3315,7 +3323,7 @@ small.bad{color:#B91C1C}
     let s, cached = false;
     try { s = await syFetchSub(); } catch (e) { s = SY.cfg().sub; cached = !!s; }
     const box2 = document.getElementById("sySub"); if (!box2) return;          // the panel may have been redrawn while waiting: use the live one
-    box2.innerHTML = (s ? syFmtSub(s, cached) : '<p class="sy-note">تعذّر الاتصال بالخادم لمعرفة حالة الاشتراك.</p>') +
+    box2.innerHTML = (function () { try { return GATE.adultNote(); } catch (e) { return ""; } })() + (s ? syFmtSub(s, cached) : '<p class="sy-note">تعذّر الاتصال بالخادم لمعرفة حالة الاشتراك.</p>') +
       '<label>رمز التفعيل أو التجديد<input type="text" id="syCode" dir="ltr" maxlength="30" autocomplete="off" autocapitalize="characters" placeholder="RKZ-XXXX-XXXX-XXXX"></label>' +
       '<div class="bk-actions"><button class="btn-primary" id="syRedeem">🔑 تفعيل</button></div><div class="sy-msg" id="syCodeMsg"></div>';
     const cb = document.getElementById("syCode"); cb.value = syCodeDraft; cb.oninput = () => { syCodeDraft = cb.value; };   // the panel is redrawn after each sync: keep what is being typed
@@ -3717,6 +3725,82 @@ small.bad{color:#B91C1C}
     if (box()) box().innerHTML = ENT.html(phase, e);                              // the window may have been redrawn while waiting: use the live one
   }
   window.__ent = ENT;
+  /* ==== Task 8.16: free trial, then the app asks an ADULT to activate. Decided by the owner (the app must not be used without an activated parent).
+     Rules this file keeps:
+       * Trial = GATE.trialDays from the first launch of this version (kept on the device). Nothing the child earned is ever touched, deleted or hidden:
+         the lock only covers the screens; backup and the adult account window stay reachable.
+       * Unlocked = a paid period of the signed-in adult (own or school) that the SERVER reported: active/grace, not older than offline_days on this device.
+         A value kept on the device is only a hint for working offline (it can be edited on a rooted phone): the server answer replaces it at every check.
+       * The lock screen speaks to the adult. No price, no payment button, no pupil data.
+       * A round in progress is never cut: the lock waits for the pupil to leave the game screen.
+       * To turn the lock off for a deployment: GATE.enabled = false and rebuild. ==== */
+  const GATE = {
+    enabled: true, trialDays: 7, offlineDays: 14, key: "rekazedu_gate_v1",
+    _t: null,
+    now() {                               // never earlier than the latest time seen: setting the clock back does not extend the trial
+      let s = this.load(), n = Date.now();
+      if (s.last && n < s.last) n = s.last; else { s.last = n; this.save(s); }
+      return n;
+    },
+    load() { try { const s = JSON.parse(localStorage.getItem(this.key) || "{}"); return s && typeof s === "object" ? s : {}; } catch (e) { return {}; } },
+    save(s) { try { localStorage.setItem(this.key, JSON.stringify(s)); } catch (e) {} },
+    firstLaunch() { let s = this.load(); if (!s.first) { s.first = Date.now(); s.last = Math.max(s.last || 0, s.first); this.save(s); } return s.first; },
+    subOk() {
+      const c = SY.cfg(), s = c.sub; if (!c.token || !c.user || !s) return false;
+      if (s.status !== "active" && s.status !== "grace") return false;
+      const end = Date.parse(s.grace_until || s.ends_at || ""), seen = Date.parse(s.at || ""), n = this.now();
+      if (isNaN(end) || isNaN(seen)) return false;
+      return n < end && n < seen + this.offlineDays * 86400000;
+    },
+    /* {state:'open'|'trial'|'locked', daysLeft} */
+    status() {
+      if (!this.enabled) return { state: "open" };
+      if (this.subOk()) return { state: "open", paid: true };
+      const left = Math.ceil((this.firstLaunch() + this.trialDays * 86400000 - this.now()) / 86400000);
+      return left > 0 ? { state: "trial", daysLeft: left } : { state: "locked", daysLeft: 0 };
+    },
+    inGame() { const g = document.getElementById("screen-game"); return !!(g && g.classList.contains("active")); },
+    refresh() {
+      let st; try { st = this.status(); } catch (e) { return; }
+      const old = document.getElementById("gateLock");
+      if (st.state !== "locked") { if (old) old.remove(); document.body.classList.remove("gate-locked"); return st; }
+      if (old || this.inGame()) return st;
+      const d = document.createElement("div"); d.id = "gateLock"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
+      d.innerHTML = '<div class="gate-card"><div class="gate-ic">🔒</div><h2>انتهت التجربة المجانية</h2>' +
+        '<p>كل ما أنجزه التلاميذ <b>محفوظ</b> على هذا الجهاز ولن يضيع.</p>' +
+        '<p>لمتابعة اللعب، يلزم أن <b>يفعّل وليّ الأمر</b> الحساب. اطلب منه ذلك.</p>' +
+        '<button class="btn-primary" id="gateAdult" type="button">🔑 للوليّ أو المعلّم: الدخول والتفعيل</button>' +
+        '<button class="btn-ghost" id="gateBackup" type="button">💾 النسخة الاحتياطية</button>' +
+        '<button class="btn-ghost" id="gateCheck" type="button">🔄 تمّ التفعيل؟ تحقّق</button><div class="sy-msg" id="gateMsg"></div></div>';
+      document.body.appendChild(d); document.body.classList.add("gate-locked");
+      const go = id => { const b = document.getElementById(id); if (b) b.click(); };
+      document.getElementById("gateAdult").onclick = () => go("btnAccount");
+      document.getElementById("gateBackup").onclick = () => go("btnBackup");
+      document.getElementById("gateCheck").onclick = async () => {
+        const m = document.getElementById("gateMsg"); m.textContent = "⏳ …";
+        try { if (!SY.cfg().token) { m.textContent = "سجّل الدخول أولًا من زر «للوليّ أو المعلّم»."; return; } await syFetchSub(); this.refresh(); if (document.getElementById("gateLock")) m.textContent = "لا يوجد اشتراك نشط بعد."; }
+        catch (e) { m.textContent = "تعذّر الاتصال الآن. أعد المحاولة عند توفر الإنترنت."; }
+      };
+      return st;
+    },
+    /* for the adult window only */
+    adultNote() {
+      const st = this.status();
+      if (!this.enabled || st.state === "open") return "";
+      return '<p class="sy-note">' + (st.state === "trial" ? "🎁 التجربة المجانية: بقي " + st.daysLeft + " يوم. بعدها يلزم تفعيل الاشتراك ليتابع التلاميذ اللعب. التقدّم المحفوظ لا يضيع." : "🔒 انتهت التجربة. فعّل الاشتراك ليتابع التلاميذ اللعب. التقدّم المحفوظ لا يضيع.") + "</p>";
+    },
+    start() {
+      this.firstLaunch(); this.refresh();
+      if (this._t) clearInterval(this._t);
+      this._t = setInterval(() => this.refresh(), 20000);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) this.refresh(); });
+      window.addEventListener("online", () => this.verify());
+      this.verify();
+    },
+    verify() { try { if (SY.cfg().token) syFetchSub().then(() => this.refresh()).catch(() => {}); } catch (e) {} }
+  };
+  window.__gate = GATE;
+  try { GATE.start(); } catch (e) {}
   document.getElementById("btnExamsBack").addEventListener("click", () => showScreen("home"));
   document.getElementById("btnRetryGO").addEventListener("click", () => (smartMode ? startSmart() : startExam(currentExam)));
   document.getElementById("btnRetryRes").addEventListener("click", () => (smartMode ? startSmart() : startExam(currentExam)));
