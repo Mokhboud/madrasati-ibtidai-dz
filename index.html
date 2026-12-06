@@ -704,6 +704,13 @@ button{font-family:inherit}
 .big-text .q-text{font-size:31px}.big-text .answer-btn{font-size:27px;min-height:90px}.big-text .coach-say,.big-text .bubble{font-size:19px}
 .reduce-motion *{animation:none!important;transition:none!important}
 @media print{body>*:not(.modal){display:none!important}.modal{position:static!important;background:none!important;display:block!important}.sheet{max-height:none!important;box-shadow:none;border:none;animation:none}.close,.btn-row{display:none!important}}
+.sim-go{margin-top:8px;width:100%}
+.sim-q{font-size:21px;margin:6px 0 10px}
+.sim-choices{display:grid;gap:8px;margin:10px 0}
+.sim-ch{min-height:54px;font-weight:800;font-size:19px;font-family:inherit;padding:10px 12px;border-radius:14px;border:3px solid #CFE6FF;background:#fff;color:#1F2A44;cursor:pointer}
+.sim-ch.ok{border-color:#16A34A;background:#DCFCE7}.sim-ch.no{border-color:#DC2626;background:#FEE2E2}.sim-ch:disabled{cursor:default}
+.sim-fb{font-weight:800;font-size:17px;margin:6px 0}.sim-fb.good{color:#15803D}.sim-fb.bad{color:#B91C1C}
+.sim-sk{font-size:14px;font-weight:800;color:#6D28D9;background:#EDE9FE;border-radius:12px;padding:3px 10px;display:inline-block}
 </style>
 <style id="features2-css">
 .exam-cell.next{box-shadow:0 0 0 5px #FFD58A;animation:nextpulse 1.3s ease-in-out infinite;position:relative}
@@ -1250,7 +1257,7 @@ small.bad{color:#B91C1C}
       } else {
         s.combo = 0;
         s.wrong += 1;
-        s.wrongList.push({ q: q.q, a: q.a, chosen: choice, e: q.e, i: q.i });
+        s.wrongList.push({ q: q.q, a: q.a, chosen: choice, e: q.e, i: q.i, k: q.k, l: q.l, d: q.d });
         s.lives = Math.max(0, s.lives - 1);
         if (s.lives === 0) s.livesLost = true;
         return { isCorrect: false, xpGained: 0, combo: s.combo, correctAnswer: q.a, explanation: q.e };
@@ -1767,10 +1774,12 @@ small.bad{color:#B91C1C}
     let h = "<h3>📖 راجع أخطاءك</h3>";
     s.wrongList.forEach((w, i) => {
       h += '<div class="rv"><div class="rv-q">' + (i + 1) + ". " + esc(w.q) + "</div>" + (w.i >= 0 && IMAGES[w.i] ? '<div class="rv-img">' + IMAGES[w.i] + "</div>" : "") +
-        '<div class="rv-a bad">إجابتك: ' + esc(w.chosen) + '</div><div class="rv-a good">الصحيح: ' + esc(w.a) + "</div>" + (w.e ? '<div class="rv-e">💡 ' + esc(w.e) + "</div>" : "") + "</div>";
+        '<div class="rv-a bad">إجابتك: ' + esc(w.chosen) + '</div><div class="rv-a good">الصحيح: ' + esc(w.a) + "</div>" + (w.e ? '<div class="rv-e">💡 ' + esc(w.e) + "</div>" : "") +
+        (simPick(w, s) ? '<button type="button" class="tool-btn sim-go" data-i="' + i + '">🔁 سؤال مماثل</button>' : "") + "</div>";
     });
     openModal(h + '<div class="btn-row"><button class="tool-btn" id="mClose2">حسنًا، فهمت ✓</button></div>');
     document.getElementById("mClose2").onclick = closeModal;
+    document.querySelectorAll("#modalBody .sim-go").forEach(b => { b.onclick = () => simOpen(Number(b.getAttribute("data-i"))); });
   }
   function openBadges() {
     let h = "<h3>🏅 أوسمتي</h3><div class=\"badges\">";
@@ -3496,6 +3505,48 @@ small.bad{color:#B91C1C}
       tools.appendChild(b); b.addEventListener("click", openInstall);
     }
   })();
+  /* ==== Task 8.13: «🔁 سؤال مماثل»: after a mistake the pupil can try a different question on the same skill, with feedback.
+     It is practice only: it does not change the exam, the score, the lives, the statistics or anything that is synced. ==== */
+  const SIM = { shown: new Set() };
+  function simPick(w, s) {
+    let pool; try { pool = poolFor(s.grade, s.term); } catch (e) { return null; }
+    if (!pool || !pool.length) return null;
+    const base = pool.find(x => x.q === w.q && x.a === w.a) || {};
+    const k = w.k || base.k || "", l = w.l || base.l || "", d = w.d || base.d || 2;
+    const ok = x => !(x.q === w.q && x.a === w.a) && !SIM.shown.has(hashQ(x)) && x.c && x.c.length > 1;
+    let c = k ? pool.filter(x => x.k === k && ok(x)) : [];
+    if (!c.length && l) c = pool.filter(x => x.l === l && ok(x));
+    if (!c.length) return null;
+    const dist = x => Math.abs((x.d || 2) - d), m = Math.min.apply(null, c.map(dist));       // same difficulty first
+    c = c.filter(x => dist(x) === m);
+    return c[Math.floor(Math.random() * c.length)];
+  }
+  function simOpen(i) {
+    const s = GameCore.state; if (!s || !s.wrongList || !s.wrongList[i]) return;
+    const w = s.wrongList[i], q = simPick(w, s);
+    if (!q) { toast("لا يوجد سؤال مماثل آخر الآن 🙂"); return; }
+    SIM.shown.add(hashQ(q));
+    const ch = shuffle(q.c.slice());
+    const sk = PG.disp(q.k || (String(q.l || "").split(" — ").pop()) || "");        // tells the pupil which lesson this practice belongs to
+    let h = '<h3>🔁 سؤال مماثل</h3>' + (sk ? '<div class="sim-sk">📌 ' + esc(sk) + "</div>" : "") + '<div class="q-text sim-q">' + esc(q.q) + "</div>" +
+      (q.i >= 0 && IMAGES[q.i] ? '<div class="rv-img">' + IMAGES[q.i] + "</div>" : "") + '<div class="sim-choices">';
+    ch.forEach((c, n) => { h += '<button type="button" class="sim-ch" data-n="' + n + '">' + esc(c) + "</button>"; });
+    h += '</div><div id="simFb" aria-live="polite"></div><div class="btn-row"><button class="tool-btn" id="simBack" type="button">⬅ مراجعة أخطائي</button>' +
+      '<button class="tool-btn" id="simNext" type="button" hidden>🔁 سؤال آخر</button></div>';
+    openModal(h);
+    const btns = Array.from(document.querySelectorAll("#modalBody .sim-ch")), fb = document.getElementById("simFb");
+    btns.forEach(b => b.onclick = () => {
+      const n = Number(b.getAttribute("data-n")), right = String(ch[n]) === String(q.a);
+      btns.forEach((x, j) => { x.disabled = true; if (String(ch[j]) === String(q.a)) x.classList.add("ok"); });
+      if (!right) b.classList.add("no");
+      fb.innerHTML = right ? '<div class="sim-fb good">' + rnd(["أحسنت! 🌟", "ممتاز! 👏", "صحيح! ✅"]) + "</div>"
+        : '<div class="sim-fb bad">لا بأس 🙂 الإجابة الصحيحة: <b>' + esc(q.a) + "</b></div>" + (q.e ? '<div class="rv-e">💡 ' + esc(q.e) + "</div>" : "");
+      if (right) Sound.success(1); else Sound.error();
+      document.getElementById("simNext").hidden = false;
+    });
+    document.getElementById("simBack").onclick = openReview;
+    document.getElementById("simNext").onclick = () => simOpen(i);
+  }
   document.getElementById("btnExamsBack").addEventListener("click", () => showScreen("home"));
   document.getElementById("btnRetryGO").addEventListener("click", () => (smartMode ? startSmart() : startExam(currentExam)));
   document.getElementById("btnRetryRes").addEventListener("click", () => (smartMode ? startSmart() : startExam(currentExam)));
