@@ -742,6 +742,10 @@ html:has(body.high-contrast){background:#fff!important}
 #gateLock .gate-ic{font-size:54px}#gateLock h2{margin:6px 0 10px}#gateLock p{line-height:1.8;margin:6px 0}
 #gateLock button{display:block;width:100%;margin:10px 0 0;min-height:48px}
 body.gate-locked{overflow:hidden}
+#gateLock label{display:block;text-align:right;font-weight:700;margin:10px 0 0}
+#gateLock input,#gateLock textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border:2px solid #cfe4f3;border-radius:12px;font:inherit;font-weight:400}
+#gateLock textarea{resize:none;font-size:.85rem;letter-spacing:.5px}
+#gateLock .gate-priv{font-size:.82rem;color:#556;margin:10px 0 2px}
 </style>
 <style id="features2-css">
 .exam-cell.next{box-shadow:0 0 0 5px #FFD58A;animation:nextpulse 1.3s ease-in-out infinite;position:relative}
@@ -2956,7 +2960,7 @@ small.bad{color:#B91C1C}
       const out = {};
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.indexOf("rekazedu_") === 0 && k !== this.PRE && k !== this.LAST && k !== "rekazedu_sync_v1" && k !== "rekazedu_gate_v1") out[k] = localStorage.getItem(k);   // the account token never goes into a backup file
+        if (k && k.indexOf("rekazedu_") === 0 && k !== this.PRE && k !== this.LAST && k !== "rekazedu_sync_v1" && k !== "rekazedu_gate_v1" && k !== "rekazedu_license_v1") out[k] = localStorage.getItem(k);   // the account token never goes into a backup file
       }
       return out;
     },
@@ -3037,7 +3041,7 @@ small.bad{color:#B91C1C}
       theirs.forEach(p => { if (!ids.has(p.id)) { list.push(p); rep.added.push(p.name); ids.add(p.id); } });
       const put = (k, v) => localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v));
       Object.keys(inc).forEach(k => {
-        if (k === PROFILES_KEY || k === "rekazedu_gate_v1") return;   // the trial clock belongs to this device: a restored file can never reset it
+        if (k === PROFILES_KEY || k === "rekazedu_gate_v1" || k === "rekazedu_license_v1") return;   // the trial clock belongs to this device: a restored file can never reset it
         const have = Object.prototype.hasOwnProperty.call(cur, k);
         if (!have) { put(k, inc[k]); return; }
         if (k.indexOf(BASE.store) === 0) { const m = this.mergeProgress(this.J(cur[k], {}), this.J(inc[k], {})); rep.merged += m[1]; put(k, m[0]); }
@@ -3725,26 +3729,125 @@ small.bad{color:#B91C1C}
     if (box()) box().innerHTML = ENT.html(phase, e);                              // the window may have been redrawn while waiting: use the live one
   }
   window.__ent = ENT;
-  /* ==== Task 8.16: free trial, then the app asks an ADULT to activate. Decided by the owner (the app must not be used without an activated parent).
+  /* ==== Task 8.17: offline activation codes. The owner signs a code (Ed25519) for ONE parent (name + phone/e-mail) and a period, with a private key that never
+     leaves his computer (tools/make_license.py). This file only holds the PUBLIC key and checks signature + holder + dates, with no server and no internet.
+     Pure JavaScript (BigInt + its own SHA-512) so it also works where crypto.subtle does not (file:// or an old WebView).
+     Honest limits: a code cannot be revoked before its end date; anyone who types the same name + contact can use the same code; the device clock decides the dates
+     (a clock set back is ignored by GATE.now()). Nothing here is sent anywhere. ==== */
+  const LIC = (function () {
+    const PUB = "4386392fe8cd722d45fd42b2b3976ec3e53f3768f9e109362fc78cb49faa29a0";
+    const ok = typeof BigInt === "function";
+    if (!ok) return { supported: false, verify() { return { ok: false, why: "unsupported" }; }, holderTag() { return ""; }, norm: { name: s => s, contact: s => s } };
+    const P = (1n << 255n) - 19n, Q = (1n << 252n) + 27742317777372353535851937790883648493n, M64 = (1n << 64n) - 1n;
+    const mod = (a, m = P) => { const r = a % m; return r < 0n ? r + m : r; };
+    const pow = (b, e, m = P) => { let r = 1n; b = mod(b, m); while (e > 0n) { if (e & 1n) r = r * b % m; b = b * b % m; e >>= 1n; } return r; };
+    const inv = x => pow(x, P - 2n);
+    const D = mod(-121665n * inv(121666n)), SQRT_M1 = pow(2n, (P - 1n) / 4n);
+    // ---- SHA-512 (constants are computed from the primes, so there is no table to mistype)
+    const isqrt = n => { if (n < 2n) return n; let x = n, y = (x + 1n) >> 1n; while (y < x) { x = y; y = (x + n / x) >> 1n; } return x; };
+    const icbrt = n => { let x = 1n << BigInt(Math.ceil(n.toString(2).length / 3) + 1); for (;;) { const y = (2n * x + n / (x * x)) / 3n; if (y >= x) return x; x = y; } };
+    const primes = []; for (let n = 2; primes.length < 80; n++) { let p = true; for (let i = 0; primes[i] * primes[i] <= n; i++) if (n % primes[i] === 0) { p = false; break; } if (p) primes.push(n); }
+    const K = primes.map(p => icbrt(BigInt(p) << 192n) & M64), H0 = primes.slice(0, 8).map(p => isqrt(BigInt(p) << 128n) & M64);
+    const rotr = (x, n) => ((x >> n) | (x << (64n - n))) & M64;
+    function sha512(bytes) {
+      const len = bytes.length, padLen = ((len + 17 + 127) >> 7) << 7, buf = new Uint8Array(padLen);
+      buf.set(bytes); buf[len] = 0x80; const bits = BigInt(len) * 8n; for (let i = 0; i < 16; i++) buf[padLen - 1 - i] = Number((bits >> BigInt(8 * i)) & 0xffn);
+      let h = H0.slice();
+      for (let off = 0; off < padLen; off += 128) {
+        const w = new Array(80);
+        for (let i = 0; i < 16; i++) { let v = 0n; for (let j = 0; j < 8; j++) v = (v << 8n) | BigInt(buf[off + i * 8 + j]); w[i] = v; }
+        for (let i = 16; i < 80; i++) {
+          const s0 = rotr(w[i - 15], 1n) ^ rotr(w[i - 15], 8n) ^ (w[i - 15] >> 7n), s1 = rotr(w[i - 2], 19n) ^ rotr(w[i - 2], 61n) ^ (w[i - 2] >> 6n);
+          w[i] = (w[i - 16] + s0 + w[i - 7] + s1) & M64;
+        }
+        let [a, b, c, d, e, f, g, hh] = h;
+        for (let i = 0; i < 80; i++) {
+          const S1 = rotr(e, 14n) ^ rotr(e, 18n) ^ rotr(e, 41n), ch = (e & f) ^ (~e & M64 & g), t1 = (hh + S1 + ch + K[i] + w[i]) & M64;
+          const S0 = rotr(a, 28n) ^ rotr(a, 34n) ^ rotr(a, 39n), maj = (a & b) ^ (a & c) ^ (b & c), t2 = (S0 + maj) & M64;
+          hh = g; g = f; f = e; e = (d + t1) & M64; d = c; c = b; b = a; a = (t1 + t2) & M64;
+        }
+        h = [a, b, c, d, e, f, g, hh].map((v, i) => (h[i] + v) & M64);
+      }
+      const out = new Uint8Array(64); h.forEach((v, i) => { for (let j = 0; j < 8; j++) out[i * 8 + j] = Number((v >> BigInt(8 * (7 - j))) & 0xffn); }); return out;
+    }
+    // ---- Ed25519 verify (RFC 8032)
+    const add = (a, b) => {
+      const A = mod((a[1] - a[0]) * (b[1] - b[0])), B = mod((a[1] + a[0]) * (b[1] + b[0])), C = mod(2n * a[3] * b[3] * D), Dd = mod(2n * a[2] * b[2]);
+      const E = B - A, F = Dd - C, G = Dd + C, H = B + A; return [mod(E * F), mod(G * H), mod(F * G), mod(E * H)];
+    };
+    const mul = (s, pt) => { let r = [0n, 1n, 1n, 0n]; while (s > 0n) { if (s & 1n) r = add(r, pt); pt = add(pt, pt); s >>= 1n; } return r; };
+    const eq = (a, b) => mod(a[0] * b[2] - b[0] * a[2]) === 0n && mod(a[1] * b[2] - b[1] * a[2]) === 0n;
+    const rx = (y, sign) => {
+      if (y >= P) return null; const x2 = mod((y * y - 1n) * inv(D * y * y + 1n)); if (x2 === 0n) return sign ? null : 0n;
+      let x = pow(x2, (P + 3n) / 8n); if (mod(x * x - x2) !== 0n) x = mod(x * SQRT_M1); if (mod(x * x - x2) !== 0n) return null;
+      return (x & 1n) !== BigInt(sign) ? P - x : x;
+    };
+    const le = b => { let v = 0n; for (let i = b.length - 1; i >= 0; i--) v = (v << 8n) | BigInt(b[i]); return v; };
+    const dec = b => { let y = le(b); const sign = Number(y >> 255n); y &= (1n << 255n) - 1n; const x = rx(y, sign); return x === null ? null : [x, y, 1n, mod(x * y)]; };
+    const gy = mod(4n * inv(5n)), gx = rx(gy, 0), G = [gx, gy, 1n, mod(gx * gy)];
+    const hex = s => { const o = new Uint8Array(s.length / 2); for (let i = 0; i < o.length; i++) o[i] = parseInt(s.substr(i * 2, 2), 16); return o; };
+    const PUBB = hex(PUB);
+    function verifySig(pub, msg, sig) {
+      if (sig.length !== 64 || pub.length !== 32) return false;
+      const A = dec(pub), R = dec(sig.slice(0, 32)); if (!A || !R) return false;
+      const s = le(sig.slice(32)); if (s >= Q) return false;
+      const cat = new Uint8Array(64 + msg.length); cat.set(sig.slice(0, 32)); cat.set(pub, 32); cat.set(msg, 64);
+      const h = le(sha512(cat)) % Q; return eq(mul(s, G), add(R, mul(h, A)));
+    }
+    // ---- text helpers: the SAME normalisation as tools/make_license.py
+    const AR = { "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي", "ة": "ه", "ؤ": "و", "ئ": "ي" };
+    const normName = s => String(s || "").normalize("NFKC").toLowerCase().replace(/[ً-ٰٟـ]/g, "").replace(/[أإآٱىةؤئ]/g, c => AR[c]).replace(/[\s\-_.,'"‘’“”]+/g, "");
+    const normContact = s => { s = String(s || "").normalize("NFKC").toLowerCase().trim().replace(/\s+/g, ""); if (s.indexOf("@") >= 0) return s; let d = s.replace(/\D/g, ""); if (d.indexOf("00213") === 0) d = "0" + d.slice(5); else if (d.indexOf("213") === 0) d = "0" + d.slice(3); return d; };
+    const utf8 = s => new TextEncoder().encode(s);
+    const holderTag = (name, contact) => sha512(utf8("RKZ1|" + normName(name) + "|" + normContact(contact))).slice(0, 4);
+    const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    function b32dec(t) { let bits = 0, acc = 0; const out = []; for (const ch of t) { const v = B32.indexOf(ch); if (v < 0) return null; acc = (acc << 5) | v; bits += 5; if (bits >= 8) { bits -= 8; out.push((acc >> bits) & 255); acc &= (1 << bits) - 1; } } return Uint8Array.from(out); }
+    const clean = c => String(c || "").toUpperCase().trim().replace(/^RKZ1/, "").replace(/[018]/g, m => ({ "0": "O", "1": "I", "8": "B" })[m]).replace(/[^A-Z2-7]/g, "");
+    const EPOCH = Date.UTC(2020, 0, 1);
+    const dayOf = ms => Math.floor((ms - EPOCH) / 86400000);
+    const dayDate = d => new Date(EPOCH + d * 86400000);
+    /* verify(code, name, contact, nowMs) -> {ok, why?, id?, start?, end? (Date)}
+       why: format | signature | holder | not_yet | expired | unsupported */
+    function verify(code, name, contact, nowMs, pubOverride) {
+      const raw = b32dec(clean(code)); if (!raw || raw.length !== 79 || raw[0] !== 1) return { ok: false, why: "format" };
+      if (!verifySig(pubOverride || PUBB, raw.slice(0, 15), raw.slice(15))) return { ok: false, why: "signature" };
+      const tag = holderTag(name, contact); for (let i = 0; i < 4; i++) if (raw[11 + i] !== tag[i]) return { ok: false, why: "holder" };
+      const s = (raw[7] << 8) | raw[8], e = (raw[9] << 8) | raw[10], t = dayOf(nowMs == null ? Date.now() : nowMs);
+      const id = Array.from(raw.slice(1, 7)).map(x => x.toString(16).padStart(2, "0")).join("");
+      if (t < s) return { ok: false, why: "not_yet", id, start: dayDate(s), end: dayDate(e) };
+      if (t > e) return { ok: false, why: "expired", id, start: dayDate(s), end: dayDate(e) };
+      return { ok: true, id, start: dayDate(s), end: dayDate(e), endDay: e };
+    }
+    return { supported: true, verify, holderTag, sha512, norm: { name: normName, contact: normContact }, dayOf, dayDate, _verifySig: verifySig };
+  })();
+  window.__lic = LIC;
+  /* ==== Tasks 8.16 + 8.17: the first screen asks the PARENT (name, phone/e-mail, activation code) or offers a 7-day free trial; after the trial the same screen returns.
      Rules this file keeps:
-       * Trial = GATE.trialDays from the first launch of this version (kept on the device). Nothing the child earned is ever touched, deleted or hidden:
-         the lock only covers the screens; backup and the adult account window stay reachable.
-       * Unlocked = a paid period of the signed-in adult (own or school) that the SERVER reported: active/grace, not older than offline_days on this device.
-         A value kept on the device is only a hint for working offline (it can be edited on a rooted phone): the server answer replaces it at every check.
-       * The lock screen speaks to the adult. No price, no payment button, no pupil data.
-       * A round in progress is never cut: the lock waits for the pupil to leave the game screen.
+       * Open = a valid offline activation code (12h-license.js, signed by the owner) OR a paid period reported by a school/account server (SY.cfg().sub, ≤ offlineDays old)
+         OR a running trial (GATE.trialDays from the moment the parent pressed the trial button).
+       * Nothing the child earned is ever touched, deleted or hidden: the lock only covers the screens; backup and the optional account window stay reachable.
+       * The screen speaks to the adult. No price, no payment button. The parent's name and contact stay on this device only (never sent anywhere).
+       * A round in progress is never cut. The clock set back is ignored (GATE.now()). Trial and licence keys are not part of backups (a restore cannot reset them).
+       * Automation (navigator.webdriver) is open unless localStorage 'rekazedu_gate_force' = '1': the older test suites keep running; the gate suites force it on.
        * To turn the lock off for a deployment: GATE.enabled = false and rebuild. ==== */
   const GATE = {
-    enabled: true, trialDays: 7, offlineDays: 14, key: "rekazedu_gate_v1",
-    _t: null,
-    now() {                               // never earlier than the latest time seen: setting the clock back does not extend the trial
+    enabled: true, trialDays: 7, offlineDays: 14, key: "rekazedu_gate_v1", licKey: "rekazedu_license_v1",
+    _t: null, _lc: null,
+    now() {                               // never earlier than the latest time seen: setting the clock back does not extend the trial or a licence
       let s = this.load(), n = Date.now();
       if (s.last && n < s.last) n = s.last; else { s.last = n; this.save(s); }
       return n;
     },
     load() { try { const s = JSON.parse(localStorage.getItem(this.key) || "{}"); return s && typeof s === "object" ? s : {}; } catch (e) { return {}; } },
     save(s) { try { localStorage.setItem(this.key, JSON.stringify(s)); } catch (e) {} },
-    firstLaunch() { let s = this.load(); if (!s.first) { s.first = Date.now(); s.last = Math.max(s.last || 0, s.first); this.save(s); } return s.first; },
+    startTrial() { const s = this.load(); if (!s.first) { s.first = Date.now(); s.last = Math.max(s.last || 0, s.first); this.save(s); } },
+    licStore() { try { const l = JSON.parse(localStorage.getItem(this.licKey) || "null"); return l && l.code ? l : null; } catch (e) { return null; } },
+    licCheck() {                          // {ok, end} for the stored code; cached per code and day because the signature maths is not free
+      const l = this.licStore(); if (!l) return { ok: false };
+      const n = this.now(), ck = l.code + "|" + l.name + "|" + l.contact + "|" + Math.floor(n / 3600000);
+      if (this._lc && this._lc.k === ck) return this._lc.r;
+      const v = LIC.verify(l.code, l.name, l.contact, n), r = { ok: v.ok, why: v.why, end: v.end }; this._lc = { k: ck, r }; return r;
+    },
     subOk() {
       const c = SY.cfg(), s = c.sub; if (!c.token || !c.user || !s) return false;
       if (s.status !== "active" && s.status !== "grace") return false;
@@ -3752,45 +3855,69 @@ small.bad{color:#B91C1C}
       if (isNaN(end) || isNaN(seen)) return false;
       return n < end && n < seen + this.offlineDays * 86400000;
     },
-    /* {state:'open'|'trial'|'locked', daysLeft} */
+    forced() { try { return localStorage.getItem("rekazedu_gate_force") === "1"; } catch (e) { return false; } },
+    /* {state:'open'|'trial'|'welcome'|'locked', daysLeft, via} */
     status() {
-      if (!this.enabled) return { state: "open" };
-      if (this.subOk()) return { state: "open", paid: true };
-      const left = Math.ceil((this.firstLaunch() + this.trialDays * 86400000 - this.now()) / 86400000);
+      if (!this.enabled || (navigator.webdriver === true && !this.forced())) return { state: "open" };
+      const lc = this.licCheck(); if (lc.ok) return { state: "open", paid: true, via: "code", end: lc.end };
+      if (this.subOk()) return { state: "open", paid: true, via: "account" };
+      const first = this.load().first; if (!first) return { state: "welcome", daysLeft: this.trialDays };
+      const left = Math.ceil((first + this.trialDays * 86400000 - this.now()) / 86400000);
       return left > 0 ? { state: "trial", daysLeft: left } : { state: "locked", daysLeft: 0 };
     },
     inGame() { const g = document.getElementById("screen-game"); return !!(g && g.classList.contains("active")); },
+    fmt(d) { return d ? new Date(d).toLocaleDateString("ar-DZ-u-nu-latn", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "UTC" }) : ""; },
+    why(r) {
+      return ({
+        format: "الكود غير صحيح. انسخه كاملًا كما وصلك.", signature: "الكود غير صحيح.",
+        holder: "الاسم أو الهاتف/البريد لا يطابق ما سُجّل عند إصدار الكود. اكتبهما كما أعطيتهما لصاحب التطبيق.",
+        expired: "انتهت صلاحية هذا الكود في " + this.fmt(r.end) + ".", not_yet: "هذا الكود يبدأ في " + this.fmt(r.start) + ".",
+        unsupported: "هذا الجهاز قديم ولا يدعم التحقق من الكود. حدّث «Android System WebView» أو Chrome."
+      })[r.why] || "تعذّر التحقق من الكود.";
+    },
+    activate(name, contact, code) {        // returns {ok, msg}
+      name = String(name || "").trim(); contact = String(contact || "").trim(); code = String(code || "").trim();
+      if (!name || !contact || !code) return { ok: false, msg: "أدخل اسم الوليّ، وهاتفه أو بريده، والكود." };
+      const v = LIC.verify(code, name, contact, this.now()); if (!v.ok) return { ok: false, msg: this.why(v) };
+      try { localStorage.setItem(this.licKey, JSON.stringify({ name, contact, code, id: v.id, end: v.endDay, at: new Date().toISOString() })); } catch (e) { return { ok: false, msg: "تعذّر الحفظ على هذا الجهاز." }; }
+      this._lc = null; this.refresh(); return { ok: true, msg: "✅ تمّ التفعيل حتى " + this.fmt(v.end), end: v.end };
+    },
     refresh() {
       let st; try { st = this.status(); } catch (e) { return; }
       const old = document.getElementById("gateLock");
-      if (st.state !== "locked") { if (old) old.remove(); document.body.classList.remove("gate-locked"); return st; }
+      if (st.state === "open" || st.state === "trial") { if (old) old.remove(); document.body.classList.remove("gate-locked"); return st; }
       if (old || this.inGame()) return st;
+      const lock = st.state === "locked", l = this.licStore();
       const d = document.createElement("div"); d.id = "gateLock"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
-      d.innerHTML = '<div class="gate-card"><div class="gate-ic">🔒</div><h2>انتهت التجربة المجانية</h2>' +
-        '<p>كل ما أنجزه التلاميذ <b>محفوظ</b> على هذا الجهاز ولن يضيع.</p>' +
-        '<p>لمتابعة اللعب، يلزم أن <b>يفعّل وليّ الأمر</b> الحساب. اطلب منه ذلك.</p>' +
-        '<button class="btn-primary" id="gateAdult" type="button">🔑 للوليّ أو المعلّم: الدخول والتفعيل</button>' +
-        '<button class="btn-ghost" id="gateBackup" type="button">💾 النسخة الاحتياطية</button>' +
-        '<button class="btn-ghost" id="gateCheck" type="button">🔄 تمّ التفعيل؟ تحقّق</button><div class="sy-msg" id="gateMsg"></div></div>';
+      d.innerHTML = '<div class="gate-card"><div class="gate-ic">' + (lock ? "🔒" : "👋") + "</div><h2>" + (lock ? "انتهت التجربة المجانية" : "مرحبًا بوليّ الأمر") + "</h2>" +
+        (lock ? "<p>كل ما أنجزه التلاميذ <b>محفوظ</b> على هذا الجهاز ولن يضيع.</p><p>لمتابعة اللعب يلزم أن <b>يفعّل وليّ الأمر</b> التطبيق بالكود الذي وصله.</p>"
+              : "<p>هذا التطبيق يحتاج <b>تفعيلًا من وليّ الأمر</b>. أدخل بياناتك والكود الذي وصلك، أو جرّب التطبيق " + this.trialDays + " أيام مجانًا.</p>") +
+        '<label>اسم الوليّ<input id="gName" type="text" autocomplete="off" maxlength="60" value="' + ((l && l.name) || "").replace(/"/g, "&quot;") + '"></label>' +
+        '<label>هاتف الوليّ أو بريده<input id="gContact" type="text" dir="ltr" autocomplete="off" maxlength="60" value="' + ((l && l.contact) || "").replace(/"/g, "&quot;") + '"></label>' +
+        '<label>كود التفعيل<textarea id="gCode" dir="ltr" rows="3" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RKZ1-XXXXXX-XXXXXX-…"></textarea></label>' +
+        '<p class="gate-priv">🔐 اسم الوليّ وهاتفه (أو بريده) يبقيان على هذا الجهاز فقط، ولا يُرسلان لأحد.</p>' +
+        '<button class="btn-primary" id="gActivate" type="button">🔑 تفعيل</button>' +
+        (lock ? "" : '<button class="btn-ghost" id="gTrial" type="button">🎁 تجربة مجانية ' + this.trialDays + " أيام</button>") +
+        '<button class="btn-ghost" id="gateAdult" type="button">☁️ لدي حساب على خادم المدرسة</button>' +
+        '<button class="btn-ghost" id="gateBackup" type="button">💾 النسخة الاحتياطية</button><div class="sy-msg" id="gateMsg" role="status"></div></div>';
       document.body.appendChild(d); document.body.classList.add("gate-locked");
-      const go = id => { const b = document.getElementById(id); if (b) b.click(); };
-      document.getElementById("gateAdult").onclick = () => go("btnAccount");
-      document.getElementById("gateBackup").onclick = () => go("btnBackup");
-      document.getElementById("gateCheck").onclick = async () => {
-        const m = document.getElementById("gateMsg"); m.textContent = "⏳ …";
-        try { if (!SY.cfg().token) { m.textContent = "سجّل الدخول أولًا من زر «للوليّ أو المعلّم»."; return; } await syFetchSub(); this.refresh(); if (document.getElementById("gateLock")) m.textContent = "لا يوجد اشتراك نشط بعد."; }
-        catch (e) { m.textContent = "تعذّر الاتصال الآن. أعد المحاولة عند توفر الإنترنت."; }
-      };
+      const go = id => { const b = document.getElementById(id); if (b) b.click(); }, g = id => document.getElementById(id);
+      g("gateAdult").onclick = () => go("btnAccount"); g("gateBackup").onclick = () => go("btnBackup");
+      g("gActivate").onclick = () => { const r = this.activate(g("gName").value, g("gContact").value, g("gCode").value); const m = g("gateMsg"); if (m) m.textContent = r.msg; if (r.ok && typeof toast === "function") toast(r.msg); };
+      if (g("gTrial")) g("gTrial").onclick = () => { this.startTrial(); this.refresh(); if (typeof toast === "function") toast("🎁 بدأت التجربة المجانية: " + this.trialDays + " أيام"); };
       return st;
     },
     /* for the adult window only */
     adultNote() {
       const st = this.status();
-      if (!this.enabled || st.state === "open") return "";
-      return '<p class="sy-note">' + (st.state === "trial" ? "🎁 التجربة المجانية: بقي " + st.daysLeft + " يوم. بعدها يلزم تفعيل الاشتراك ليتابع التلاميذ اللعب. التقدّم المحفوظ لا يضيع." : "🔒 انتهت التجربة. فعّل الاشتراك ليتابع التلاميذ اللعب. التقدّم المحفوظ لا يضيع.") + "</p>";
+      if (!this.enabled) return "";
+      if (st.via === "code") return '<p class="sy-note">✅ التطبيق مفعّل بكود حتى ' + this.fmt(st.end) + ".</p>";
+      if (st.state === "open") return "";
+      return '<p class="sy-note">' + (st.state === "trial" ? "🎁 التجربة المجانية: بقي " + st.daysLeft + " يوم. بعدها يلزم تفعيل التطبيق ليتابع التلاميذ اللعب. التقدّم المحفوظ لا يضيع."
+        : "🔒 يلزم تفعيل التطبيق ليتابع التلاميذ اللعب. التقدّم المحفوظ لا يضيع.") + "</p>";
     },
     start() {
-      this.firstLaunch(); this.refresh();
+      this.refresh();
       if (this._t) clearInterval(this._t);
       this._t = setInterval(() => this.refresh(), 20000);
       document.addEventListener("visibilitychange", () => { if (!document.hidden) this.refresh(); });
