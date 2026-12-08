@@ -736,16 +736,11 @@ html:has(body.high-contrast){background:#fff!important}
 /* Task 8.15: optional features section of the adult account window */
 .ent-row{margin:8px 0;padding:8px 10px;border-radius:14px;background:#F8FAFC;border:2px solid #E2E8F0}.ent-row b{display:block;color:#1F2A44}.ent-row small{display:block;color:#475569;margin:2px 0 4px}.ent-row .sy-state2{margin:4px 0 0}
 
-/* Task 8.16: lock screen after the free trial (adult wording, no price, no payment button) */
-#gateLock{position:fixed;inset:0;z-index:70;background:linear-gradient(160deg,#fff7e6,#e8f5f1);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}
-#gateLock .gate-card{max-width:440px;width:100%;background:#fff;border-radius:22px;padding:22px 20px;box-shadow:0 10px 30px rgba(0,0,0,.12);text-align:center}
-#gateLock .gate-ic{font-size:54px}#gateLock h2{margin:6px 0 10px}#gateLock p{line-height:1.8;margin:6px 0}
-#gateLock button{display:block;width:100%;margin:10px 0 0;min-height:48px}
-body.gate-locked{overflow:hidden}
-#gateLock label{display:block;text-align:right;font-weight:700;margin:10px 0 0}
-#gateLock input,#gateLock textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border:2px solid #cfe4f3;border-radius:12px;font:inherit;font-weight:400}
-#gateLock textarea{resize:none;font-size:.85rem;letter-spacing:.5px}
-#gateLock .gate-priv{font-size:.82rem;color:#556;margin:10px 0 2px}
+/* Task 8.18: the optional parent section (collapsed; nothing here is shown to pupils' screens) */
+.sy-extras{margin:14px 0;border:2px dashed #cfe4f3;border-radius:14px;padding:6px 12px}
+.sy-extras>summary{cursor:pointer;font-weight:700;padding:8px 0}
+.sy-extras textarea,.sy-extras input[type=text]{width:100%;box-sizing:border-box}
+.sy-extras textarea{resize:none;font-size:.85rem}
 </style>
 <style id="features2-css">
 .exam-cell.next{box-shadow:0 0 0 5px #FFD58A;animation:nextpulse 1.3s ease-in-out infinite;position:relative}
@@ -2960,7 +2955,7 @@ small.bad{color:#B91C1C}
       const out = {};
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.indexOf("rekazedu_") === 0 && k !== this.PRE && k !== this.LAST && k !== "rekazedu_sync_v1" && k !== "rekazedu_gate_v1" && k !== "rekazedu_license_v1") out[k] = localStorage.getItem(k);   // the account token never goes into a backup file
+        if (k && k.indexOf("rekazedu_") === 0 && k !== this.PRE && k !== this.LAST && k !== "rekazedu_sync_v1" && k !== "rekazedu_license_v1" && k !== "rekazedu_extras_v1") out[k] = localStorage.getItem(k);   // the account token never goes into a backup file
       }
       return out;
     },
@@ -3041,7 +3036,7 @@ small.bad{color:#B91C1C}
       theirs.forEach(p => { if (!ids.has(p.id)) { list.push(p); rep.added.push(p.name); ids.add(p.id); } });
       const put = (k, v) => localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v));
       Object.keys(inc).forEach(k => {
-        if (k === PROFILES_KEY || k === "rekazedu_gate_v1" || k === "rekazedu_license_v1") return;   // the trial clock belongs to this device: a restored file can never reset it
+        if (k === PROFILES_KEY || k === "rekazedu_license_v1" || k === "rekazedu_extras_v1") return;   // the parent's activation details stay on this device: never in a backup, never restored from one
         const have = Object.prototype.hasOwnProperty.call(cur, k);
         if (!have) { put(k, inc[k]); return; }
         if (k.indexOf(BASE.store) === 0) { const m = this.mergeProgress(this.J(cur[k], {}), this.J(inc[k], {})); rep.merged += m[1]; put(k, m[0]); }
@@ -3308,7 +3303,6 @@ small.bad{color:#B91C1C}
   async function syFetchSub() {
     const r = await SY.api("GET", "/subscription"), s = r.subscription, c = SY.cfg();
     c.sub = { status: s.status, plan: s.plan, ends_at: s.ends_at, grace_until: s.grace_until || null, via: s.via || null, at: new Date().toISOString() }; SY.put(c);
-    try { GATE.refresh(); } catch (e) {}
     return c.sub;
   }
   function syFmtSub(s, cached) {
@@ -3327,7 +3321,7 @@ small.bad{color:#B91C1C}
     let s, cached = false;
     try { s = await syFetchSub(); } catch (e) { s = SY.cfg().sub; cached = !!s; }
     const box2 = document.getElementById("sySub"); if (!box2) return;          // the panel may have been redrawn while waiting: use the live one
-    box2.innerHTML = (function () { try { return GATE.adultNote(); } catch (e) { return ""; } })() + (s ? syFmtSub(s, cached) : '<p class="sy-note">تعذّر الاتصال بالخادم لمعرفة حالة الاشتراك.</p>') +
+    box2.innerHTML = (s ? syFmtSub(s, cached) : '<p class="sy-note">تعذّر الاتصال بالخادم لمعرفة حالة الاشتراك.</p>') +
       '<label>رمز التفعيل أو التجديد<input type="text" id="syCode" dir="ltr" maxlength="30" autocomplete="off" autocapitalize="characters" placeholder="RKZ-XXXX-XXXX-XXXX"></label>' +
       '<div class="bk-actions"><button class="btn-primary" id="syRedeem">🔑 تفعيل</button></div><div class="sy-msg" id="syCodeMsg"></div>';
     const cb = document.getElementById("syCode"); cb.value = syCodeDraft; cb.oninput = () => { syCodeDraft = cb.value; };   // the panel is redrawn after each sync: keep what is being typed
@@ -3433,7 +3427,7 @@ small.bad{color:#B91C1C}
         '<div id="syPrivRow" class="sy-priv" hidden><label class="sy-check"><input type="checkbox" id="syPriv"><span>قرأتُ <a id="syPrivLink" target="_blank" rel="noopener noreferrer" href="#">صفحة الخصوصية</a> وأوافق على حفظ نتائج أطفالي في هذا الخادم.</span></label></div>' +
         '<div class="sy-msg" id="syMsg"></div>' +
         '<div class="bk-actions"><button class="btn-primary" id="syLogin">🔐 دخول</button><button class="btn-secondary" id="syReg">✨ إنشاء حساب وليّ جديد</button></div>' +
-        '<p class="sy-note">لا يُطلب من الأطفال أيّ كلمة مرور. لا تشارك كلمة مرورك.</p></div>');
+        '<p class="sy-note">لا يُطلب من الأطفال أيّ كلمة مرور. لا تشارك كلمة مرورك.</p>' + EXTRAS.box("") + '</div>'); EXTRAS.bind();
       const msg = t => { document.getElementById("syMsg").textContent = t; };
       const vals = () => ({ server: document.getElementById("syServer").value.trim().replace(/\/+$/, ""), email: document.getElementById("syEmail").value.trim(), pw: document.getElementById("syPass").value });
       const okServer = s => !SY.serverProblem(s);
@@ -3481,13 +3475,13 @@ small.bad{color:#B91C1C}
       return '<div class="pg-row"><span class="nm">' + esc(p.avatar || "") + " " + esc(p.name) + (st.err ? '<br><small class="bad">' + esc(st.err) + "</small>" : "") + "</span>" + sel +
         '<label class="sw"><input type="checkbox" data-link="' + esc(p.id) + '"' + (st.on ? " checked" : "") + "><span></span></label></div>";
     }).join("") : '<p class="sy-note">لا يوجد تلاميذ في هذا الجهاز بعد.</p>';
-    x += '<h4 class="pg-h">🔑 الاشتراك</h4><div id="sySub"><p class="sy-note">⏳ …</p></div><div id="syPay"></div><div id="syEnt"></div>';
+    x += EXTRAS.box('<h4 class="pg-h">🔑 الاشتراك على الخادم (اختياري)</h4><div id="sySub"><p class="sy-note">⏳ …</p></div><div id="syPay"></div><div id="syEnt"></div>');
     x += '<div id="syRemote"></div><div class="sy-msg" id="syMsg"></div>' +
       '<div class="bk-actions"><button class="btn-primary" id="syNow">🔄 مزامنة الآن</button><button class="btn-secondary" id="syOut">🚪 الخروج من الحساب</button></div>' +
       (/^https?:\/\//.test(c.server || "") ? '<a class="btn-secondary sy-dash" id="syDash" target="_blank" rel="noopener noreferrer" href="' + esc(String(c.server).replace(/\/+$/, "") + "/dashboard/") +
         '">📊 لوحة المتابعة (تقرير مفصّل للوليّ)</a>' : "") +
       '<p class="sy-note">الخروج لا يحذف شيئًا من هذا الجهاز ولا من الحساب.</p></div>';
-    openModal(x);
+    openModal(x); EXTRAS.bind();
     syShowSub(); syShowPay(); try { entShow(); } catch (e) { /* the optional section never blocks the account window */ }
     document.querySelectorAll("#modalBody input[data-link]").forEach(cb => cb.onchange = () => {
       const c2 = SY.cfg(), id = cb.getAttribute("data-link"); c2.students = c2.students || {};
@@ -3729,11 +3723,11 @@ small.bad{color:#B91C1C}
     if (box()) box().innerHTML = ENT.html(phase, e);                              // the window may have been redrawn while waiting: use the live one
   }
   window.__ent = ENT;
-  /* ==== Task 8.17: offline activation codes. The owner signs a code (Ed25519) for ONE parent (name + phone/e-mail) and a period, with a private key that never
-     leaves his computer (tools/make_license.py). This file only holds the PUBLIC key and checks signature + holder + dates, with no server and no internet.
+  /* ==== Task 8.17: offline activation codes. The owner signs a code (Ed25519) for ONE parent (name + phone/e-mail) and a period, with a secret signing key that never
+     leaves his computer (the owner's private tool, kept outside this project). This file only holds the PUBLIC key and checks signature + holder + dates, with no server and no internet.
      Pure JavaScript (BigInt + its own SHA-512) so it also works where crypto.subtle does not (file:// or an old WebView).
      Honest limits: a code cannot be revoked before its end date; anyone who types the same name + contact can use the same code; the device clock decides the dates
-     (a clock set back is ignored by GATE.now()). Nothing here is sent anywhere. ==== */
+     (a clock set back is ignored by EXTRAS.now()). Nothing here is sent anywhere. ==== */
   const LIC = (function () {
     const PUB = "4386392fe8cd722d45fd42b2b3976ec3e53f3768f9e109362fc78cb49faa29a0";
     const ok = typeof BigInt === "function";
@@ -3794,7 +3788,7 @@ small.bad{color:#B91C1C}
       const cat = new Uint8Array(64 + msg.length); cat.set(sig.slice(0, 32)); cat.set(pub, 32); cat.set(msg, 64);
       const h = le(sha512(cat)) % Q; return eq(mul(s, G), add(R, mul(h, A)));
     }
-    // ---- text helpers: the SAME normalisation as tools/make_license.py
+    // ---- text helpers: the SAME normalisation as the owner's private tool
     const AR = { "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي", "ة": "ه", "ؤ": "و", "ئ": "ي" };
     const normName = s => String(s || "").normalize("NFKC").toLowerCase().replace(/[ً-ٰٟـ]/g, "").replace(/[أإآٱىةؤئ]/g, c => AR[c]).replace(/[\s\-_.,'"‘’“”]+/g, "");
     const normContact = s => { s = String(s || "").normalize("NFKC").toLowerCase().trim().replace(/\s+/g, ""); if (s.indexOf("@") >= 0) return s; let d = s.replace(/\D/g, ""); if (d.indexOf("00213") === 0) d = "0" + d.slice(5); else if (d.indexOf("213") === 0) d = "0" + d.slice(3); return d; };
@@ -3821,113 +3815,84 @@ small.bad{color:#B91C1C}
     return { supported: true, verify, holderTag, sha512, norm: { name: normName, contact: normContact }, dayOf, dayDate, _verifySig: verifySig };
   })();
   window.__lic = LIC;
-  /* ==== Tasks 8.16 + 8.17: the first screen asks the PARENT (name, phone/e-mail, activation code) or offers a 7-day free trial; after the trial the same screen returns.
-     Rules this file keeps:
-       * Open = a valid offline activation code (12h-license.js, signed by the owner) OR a paid period reported by a school/account server (SY.cfg().sub, ≤ offlineDays old)
-         OR a running trial (GATE.trialDays from the moment the parent pressed the trial button).
-       * Nothing the child earned is ever touched, deleted or hidden: the lock only covers the screens; backup and the optional account window stay reachable.
-       * The screen speaks to the adult. No price, no payment button. The parent's name and contact stay on this device only (never sent anywhere).
-       * A round in progress is never cut. The clock set back is ignored (GATE.now()). Trial and licence keys are not part of backups (a restore cannot reset them).
-       * Automation (navigator.webdriver) is open unless localStorage 'rekazedu_gate_force' = '1': the older test suites keep running; the gate suites force it on.
-       * To turn the lock off for a deployment: GATE.enabled = false and rebuild. ==== */
-  const GATE = {
-    enabled: true, trialDays: 7, offlineDays: 14, key: "rekazedu_gate_v1", licKey: "rekazedu_license_v1",
-    _t: null, _lc: null,
-    now() {                               // never earlier than the latest time seen: setting the clock back does not extend the trial or a licence
-      let s = this.load(), n = Date.now();
-      if (s.last && n < s.last) n = s.last; else { s.last = n; this.save(s); }
+  /* ==== Task 8.18: OPTIONAL parent-facing extras. Replaces the 7-day gate of 8.16/8.17, which could lock play: it is gone.
+     Rules this file keeps (and tests/e2e_free_core.js proves):
+       * CORE LEARNING IS FREE FOREVER. Lessons, practice, exams, progress, accessibility, read-aloud, backup and restore never ask this module anything:
+         no pupil screen, no game code and no backup code references EXTRAS. A trial, a code, a subscription or a server outage can never block them.
+       * An activation code (12h-license.js) can only switch on optional extras for the ADULT, listed in EXTRAS.catalogue. The list is EMPTY today, so a code changes nothing yet.
+       * Shown only inside the adult account window, collapsed, with wording that says it has nothing to do with playing and learning. No price, no payment prompt for pupils.
+       * The parent's name (required, to match the code) and contact (OPTIONAL) stay on this device only; a button deletes them. Never sent to any server, never in a backup.
+       * Honest limits: a code cannot be revoked offline; it works on any device where the same details are typed; the device clock decides the dates (a clock set back is ignored).
+         This is a convenience check, not tamper-proof protection and not payment enforcement. ==== */
+  const EXTRAS = {
+    coreFree: true, licKey: "rekazedu_license_v1", clockKey: "rekazedu_extras_v1", catalogue: [], _c: null,
+    /* an extra = {code, name_ar}. The shipped app has none; a future version adds them here (and the server catalogue, see 12f-entitlements.js) */
+    register(x) { if (x && x.code && !this.catalogue.some(y => y.code === x.code)) this.catalogue.push(x); },
+    now() {                               // never earlier than the latest time seen: a clock set back does not revive an expired code
+      let s = {}, n = Date.now(); try { s = JSON.parse(localStorage.getItem(this.clockKey) || "{}") || {}; } catch (e) {}
+      if (s.last && n < s.last) n = s.last; else { try { localStorage.setItem(this.clockKey, JSON.stringify({ last: n })); } catch (e) {} }
       return n;
     },
-    load() { try { const s = JSON.parse(localStorage.getItem(this.key) || "{}"); return s && typeof s === "object" ? s : {}; } catch (e) { return {}; } },
-    save(s) { try { localStorage.setItem(this.key, JSON.stringify(s)); } catch (e) {} },
-    startTrial() { const s = this.load(); if (!s.first) { s.first = Date.now(); s.last = Math.max(s.last || 0, s.first); this.save(s); } },
-    licStore() { try { const l = JSON.parse(localStorage.getItem(this.licKey) || "null"); return l && l.code ? l : null; } catch (e) { return null; } },
-    licCheck() {                          // {ok, end} for the stored code; cached per code and day because the signature maths is not free
-      const l = this.licStore(); if (!l) return { ok: false };
-      const n = this.now(), ck = l.code + "|" + l.name + "|" + l.contact + "|" + Math.floor(n / 3600000);
-      if (this._lc && this._lc.k === ck) return this._lc.r;
-      const v = LIC.verify(l.code, l.name, l.contact, n), r = { ok: v.ok, why: v.why, end: v.end }; this._lc = { k: ck, r }; return r;
+    store() { try { const l = JSON.parse(localStorage.getItem(this.licKey) || "null"); return l && l.code ? l : null; } catch (e) { return null; } },
+    status() {                            // {state: none|active|expired|not_yet, end}
+      const l = this.store(); if (!l) return { state: "none" };
+      const n = this.now(), ck = l.code + "|" + l.name + "|" + (l.contact || "") + "|" + Math.floor(n / 3600000);
+      if (this._c && this._c.k === ck) return this._c.r;
+      const v = LIC.verify(l.code, l.name, l.contact || "", n), r = v.ok ? { state: "active", end: v.end } : { state: v.why === "expired" ? "expired" : v.why === "not_yet" ? "not_yet" : "none", end: v.end };
+      this._c = { k: ck, r }; return r;
     },
-    subOk() {
-      const c = SY.cfg(), s = c.sub; if (!c.token || !c.user || !s) return false;
-      if (s.status !== "active" && s.status !== "grace") return false;
-      const end = Date.parse(s.grace_until || s.ends_at || ""), seen = Date.parse(s.at || ""), n = this.now();
-      if (isNaN(end) || isNaN(seen)) return false;
-      return n < end && n < seen + this.offlineDays * 86400000;
-    },
-    forced() { try { return localStorage.getItem("rekazedu_gate_force") === "1"; } catch (e) { return false; } },
-    /* {state:'open'|'trial'|'welcome'|'locked', daysLeft, via} */
-    status() {
-      if (!this.enabled || (navigator.webdriver === true && !this.forced())) return { state: "open" };
-      const lc = this.licCheck(); if (lc.ok) return { state: "open", paid: true, via: "code", end: lc.end };
-      if (this.subOk()) return { state: "open", paid: true, via: "account" };
-      const first = this.load().first; if (!first) return { state: "welcome", daysLeft: this.trialDays };
-      const left = Math.ceil((first + this.trialDays * 86400000 - this.now()) / 86400000);
-      return left > 0 ? { state: "trial", daysLeft: left } : { state: "locked", daysLeft: 0 };
-    },
-    inGame() { const g = document.getElementById("screen-game"); return !!(g && g.classList.contains("active")); },
+    /* may this OPTIONAL extra be used now? Only extras of the catalogue; never core learning. */
+    allows(code) { return this.catalogue.some(x => x.code === code) && this.status().state === "active"; },
     fmt(d) { return d ? new Date(d).toLocaleDateString("ar-DZ-u-nu-latn", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "UTC" }) : ""; },
     why(r) {
       return ({
         format: "الكود غير صحيح. انسخه كاملًا كما وصلك.", signature: "الكود غير صحيح.",
-        holder: "الاسم أو الهاتف/البريد لا يطابق ما سُجّل عند إصدار الكود. اكتبهما كما أعطيتهما لصاحب التطبيق.",
+        holder: "الاسم (أو الهاتف/البريد إن أعطيته لصاحب التطبيق) لا يطابق ما سُجّل عند إصدار الكود. إن لم تعطه هاتفًا أو بريدًا فاترك خانته فارغة.",
         expired: "انتهت صلاحية هذا الكود في " + this.fmt(r.end) + ".", not_yet: "هذا الكود يبدأ في " + this.fmt(r.start) + ".",
         unsupported: "هذا الجهاز قديم ولا يدعم التحقق من الكود. حدّث «Android System WebView» أو Chrome."
       })[r.why] || "تعذّر التحقق من الكود.";
     },
-    activate(name, contact, code) {        // returns {ok, msg}
+    activate(name, contact, code) {        // {ok, msg}; nothing is stored unless the code is valid
       name = String(name || "").trim(); contact = String(contact || "").trim(); code = String(code || "").trim();
-      if (!name || !contact || !code) return { ok: false, msg: "أدخل اسم الوليّ، وهاتفه أو بريده، والكود." };
+      if (!name || !code) return { ok: false, msg: "أدخل اسم الوليّ والكود." };
       const v = LIC.verify(code, name, contact, this.now()); if (!v.ok) return { ok: false, msg: this.why(v) };
       try { localStorage.setItem(this.licKey, JSON.stringify({ name, contact, code, id: v.id, end: v.endDay, at: new Date().toISOString() })); } catch (e) { return { ok: false, msg: "تعذّر الحفظ على هذا الجهاز." }; }
-      this._lc = null; this.refresh(); return { ok: true, msg: "✅ تمّ التفعيل حتى " + this.fmt(v.end), end: v.end };
+      this._c = null; return { ok: true, msg: "✅ تمّ الحفظ. الكود سارٍ حتى " + this.fmt(v.end) + "." };
     },
-    refresh() {
-      let st; try { st = this.status(); } catch (e) { return; }
-      const old = document.getElementById("gateLock");
-      if (st.state === "open" || st.state === "trial") { if (old) old.remove(); document.body.classList.remove("gate-locked"); return st; }
-      if (old || this.inGame()) return st;
-      const lock = st.state === "locked", l = this.licStore();
-      const d = document.createElement("div"); d.id = "gateLock"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
-      d.innerHTML = '<div class="gate-card"><div class="gate-ic">' + (lock ? "🔒" : "👋") + "</div><h2>" + (lock ? "انتهت التجربة المجانية" : "مرحبًا بوليّ الأمر") + "</h2>" +
-        (lock ? "<p>كل ما أنجزه التلاميذ <b>محفوظ</b> على هذا الجهاز ولن يضيع.</p><p>لمتابعة اللعب يلزم أن <b>يفعّل وليّ الأمر</b> التطبيق بالكود الذي وصله.</p>"
-              : "<p>هذا التطبيق يحتاج <b>تفعيلًا من وليّ الأمر</b>. أدخل بياناتك والكود الذي وصلك، أو جرّب التطبيق " + this.trialDays + " أيام مجانًا.</p>") +
-        '<label>اسم الوليّ<input id="gName" type="text" autocomplete="off" maxlength="60" value="' + ((l && l.name) || "").replace(/"/g, "&quot;") + '"></label>' +
-        '<label>هاتف الوليّ أو بريده<input id="gContact" type="text" dir="ltr" autocomplete="off" maxlength="60" value="' + ((l && l.contact) || "").replace(/"/g, "&quot;") + '"></label>' +
-        '<label>كود التفعيل<textarea id="gCode" dir="ltr" rows="3" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RKZ1-XXXXXX-XXXXXX-…"></textarea></label>' +
-        '<p class="gate-priv">🔐 اسم الوليّ وهاتفه (أو بريده) يبقيان على هذا الجهاز فقط، ولا يُرسلان لأحد.</p>' +
-        '<button class="btn-primary" id="gActivate" type="button">🔑 تفعيل</button>' +
-        (lock ? "" : '<button class="btn-ghost" id="gTrial" type="button">🎁 تجربة مجانية ' + this.trialDays + " أيام</button>") +
-        '<button class="btn-ghost" id="gateAdult" type="button">☁️ لدي حساب على خادم المدرسة</button>' +
-        '<button class="btn-ghost" id="gateBackup" type="button">💾 النسخة الاحتياطية</button><div class="sy-msg" id="gateMsg" role="status"></div></div>';
-      document.body.appendChild(d); document.body.classList.add("gate-locked");
-      const go = id => { const b = document.getElementById(id); if (b) b.click(); }, g = id => document.getElementById(id);
-      g("gateAdult").onclick = () => go("btnAccount"); g("gateBackup").onclick = () => go("btnBackup");
-      g("gActivate").onclick = () => { const r = this.activate(g("gName").value, g("gContact").value, g("gCode").value); const m = g("gateMsg"); if (m) m.textContent = r.msg; if (r.ok && typeof toast === "function") toast(r.msg); };
-      if (g("gTrial")) g("gTrial").onclick = () => { this.startTrial(); this.refresh(); if (typeof toast === "function") toast("🎁 بدأت التجربة المجانية: " + this.trialDays + " أيام"); };
-      return st;
+    forget() { try { localStorage.removeItem(this.licKey); localStorage.removeItem(this.clockKey); } catch (e) {} this._c = null; },
+    /* the collapsed adult section; `inner` = the other optional sections that need a server account (subscription, entitlements) */
+    box(inner) {
+      return '<details class="sy-extras" id="syExtras"><summary>⭐ خيارات اختيارية للوليّ</summary>' +
+        '<p class="sy-note"><b>لا علاقة لهذه الخيارات باللعب والتعلّم.</b> الدروس والتمارين والامتحانات والتقدّم والقراءة بصوت عالٍ والنسخ الاحتياطي والاستعادة <b>مجانية دائمًا</b>، ولا يتوقف شيء منها على كود أو اشتراك أو إنترنت.</p>' +
+        '<div id="exLic"></div>' + (inner || "") + "</details>";
     },
-    /* for the adult window only */
-    adultNote() {
-      const st = this.status();
-      if (!this.enabled) return "";
-      if (st.via === "code") return '<p class="sy-note">✅ التطبيق مفعّل بكود حتى ' + this.fmt(st.end) + ".</p>";
-      if (st.state === "open") return "";
-      return '<p class="sy-note">' + (st.state === "trial" ? "🎁 التجربة المجانية: بقي " + st.daysLeft + " يوم. بعدها يلزم تفعيل التطبيق ليتابع التلاميذ اللعب. التقدّم المحفوظ لا يضيع."
-        : "🔒 يلزم تفعيل التطبيق ليتابع التلاميذ اللعب. التقدّم المحفوظ لا يضيع.") + "</p>";
+    licHtml() {
+      const st = this.status(), l = this.store(), e = s => String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+      const none = this.catalogue.length ? "" : "<br><small>لا توجد ميزات إضافية معروضة الآن، فالكود لا يغيّر شيئًا حاليًا.</small>";
+      const state = st.state === "active" ? '<p class="sy-state good">✅ كود الخيارات سارٍ حتى ' + this.fmt(st.end) + "." + none + "</p>"
+        : st.state === "expired" ? '<p class="sy-state bad">انتهى الكود في ' + this.fmt(st.end) + ". اللعب والتعلّم مستمران كالمعتاد.</p>"
+        : st.state === "not_yet" ? '<p class="sy-state wait">يبدأ الكود في ' + this.fmt(st.end) + ".</p>" : '<p class="sy-note">لا يوجد كود. وهو اختياري تمامًا.</p>';
+      return "<h4 class=\"pg-h\">🔑 كود الخيارات الاختيارية</h4>" + state +
+        '<label>اسم الوليّ<input id="exName" type="text" autocomplete="off" maxlength="60" value="' + e(l && l.name) + '"></label>' +
+        '<label>هاتف الوليّ أو بريده <small>(اختياري، اكتبه فقط إن أعطيته لصاحب التطبيق)</small><input id="exContact" type="text" dir="ltr" autocomplete="off" maxlength="60" value="' + e(l && l.contact) + '"></label>' +
+        '<label>الكود<textarea id="exCode" dir="ltr" rows="3" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RKZ1-XXXXXX-XXXXXX-…"></textarea></label>' +
+        '<div class="bk-actions"><button class="btn-primary" id="exAct" type="button">🔑 حفظ الكود</button>' + (l ? '<button class="btn-secondary" id="exDel" type="button">🗑️ حذف بيانات الكود من هذا الجهاز</button>' : "") + '</div><div class="sy-msg" id="exMsg" role="status"></div>' +
+        '<p class="sy-note"><small>لماذا؟ الاسم (والهاتف إن وُجد) لمطابقة الكود فقط. أين؟ على هذا الجهاز فقط، لا يُرسل لأيّ خادم ولا يدخل في النسخة الاحتياطية. من يطّلع عليه؟ من يستعمل هذا الجهاز، وصاحب التطبيق يحتفظ بما أعطيته إياه عند إصدار الكود. إلى متى؟ حتى تضغط «حذف» أو تمسح بيانات التطبيق، واطلب من صاحب التطبيق حذف سجلّه. الكود لا يُلغى قبل نهايته، ويصلح على أيّ جهاز تُكتب فيه البيانات نفسها.</small></p>';
     },
-    start() {
-      this.refresh();
-      if (this._t) clearInterval(this._t);
-      this._t = setInterval(() => this.refresh(), 20000);
-      document.addEventListener("visibilitychange", () => { if (!document.hidden) this.refresh(); });
-      window.addEventListener("online", () => this.verify());
-      this.verify();
+    bind() {
+      const box = document.getElementById("exLic"); if (!box) return;
+      const draw = (msg) => { box.innerHTML = this.licHtml(); const m = document.getElementById("exMsg"); if (m && msg) m.textContent = msg; wire(); };
+      const g = id => document.getElementById(id);
+      const wire = () => {
+        g("exAct").onclick = () => { const r = this.activate(g("exName").value, g("exContact").value, g("exCode").value); if (r.ok) draw(r.msg); else g("exMsg").textContent = r.msg; };
+        if (g("exDel")) g("exDel").onclick = () => { this.forget(); draw("🗑️ حُذفت بيانات الكود من هذا الجهاز."); };
+      };
+      draw("");
     },
-    verify() { try { if (SY.cfg().token) syFetchSub().then(() => this.refresh()).catch(() => {}); } catch (e) {} }
+    start() { try { localStorage.removeItem("rekazedu_gate_v1"); localStorage.removeItem("rekazedu_gate_force"); } catch (e) {} }   // leftovers of the removed 7-day gate: nothing reads them any more
   };
-  window.__gate = GATE;
-  try { GATE.start(); } catch (e) {}
+  window.__extras = EXTRAS;
+  try { EXTRAS.start(); } catch (e) {}
   document.getElementById("btnExamsBack").addEventListener("click", () => showScreen("home"));
   document.getElementById("btnRetryGO").addEventListener("click", () => (smartMode ? startSmart() : startExam(currentExam)));
   document.getElementById("btnRetryRes").addEventListener("click", () => (smartMode ? startSmart() : startExam(currentExam)));
