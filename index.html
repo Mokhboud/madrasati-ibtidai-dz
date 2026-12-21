@@ -1015,7 +1015,7 @@ small.bad{color:#B91C1C}
         <button class="term-btn" id="termBtn3"><svg class="ti" viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><g fill="#F472B6"><circle cx="24" cy="11" r="7"/><circle cx="36" cy="20" r="7"/><circle cx="31" cy="34" r="7"/><circle cx="17" cy="34" r="7"/><circle cx="12" cy="20" r="7"/></g><circle cx="24" cy="24" r="6" fill="#FACC15"/></svg><span>الفصل الثالث</span></button>
       </div>
       <div class="resume-box" id="resumeBox" style="display:none"></div><button class="btn-primary" id="btnStart">🚀 هيا نختار الاختبار</button>
-      <button type="button" class="btn-secondary" id="btnCoverageFamily">📚 دليل تدريبات السنة</button><button type="button" class="btn-secondary" id="btnPrintPaper">🖨️ ورقة تدريب للطباعة</button><button type="button" class="btn-secondary" id="btnSchoolPractice">📝 محاكاة اختبار مدرسي</button><button class="btn-secondary" id="btnRandom">🎯 أسئلة جديدة</button><div class="lv-line" id="lvLine" hidden></div>
+      <button type="button" class="btn-secondary" id="btnWritingPractice">✍️ أتدرّب على الكتابة</button><button type="button" class="btn-secondary" id="btnCoverageFamily">📚 دليل تدريبات السنة</button><button type="button" class="btn-secondary" id="btnPrintPaper">🖨️ ورقة تدريب للطباعة</button><button type="button" class="btn-secondary" id="btnSchoolPractice">📝 محاكاة اختبار مدرسي</button><button class="btn-secondary" id="btnRandom">🎯 أسئلة جديدة</button><div class="lv-line" id="lvLine" hidden></div>
       <nav class="home-tools learning-tools" aria-label="متابعة التعلم">
         <div class="learning-tools-title">متابعة تعلّمي</div>
         <div class="learning-tools-actions"><button type="button" class="tool-btn" id="btnProgress">📈 تقدّمي</button><button type="button" class="tool-btn" id="btnBadges">🏅 أوسمتي</button><button type="button" class="tool-btn" id="btnReport">📄 تقرير التقدّم</button></div>
@@ -2240,6 +2240,69 @@ small.bad{color:#B91C1C}
     if (pick.length < 10) shuffle(fresh.slice()).forEach(q => { if (pick.length < 10 && pick.indexOf(q) < 0) pick.push(q); });
     return shuffle(pick.slice());
   }
+  function openWritingPractice() {
+    const letters = Array.from("ابتثجحخدذرزسشصضطظعغفقكلمنهوي");
+    let index = 0, strokes = [], active = null;
+    openModal('<h3>✍️ أتدرّب على الكتابة</h3><p>اتبع شكل الحرف بإصبعك أو بالفأرة. جرّب ثم قارن كتابتك بالحرف.</p>' +
+      '<div class="rk-write-label" id="rkLetterLabel" aria-live="polite"></div>' +
+      '<canvas id="rkWriteCanvas" aria-label="مساحة تتبّع الحرف"></canvas>' +
+      '<div class="btn-row"><button type="button" class="tool-btn" id="rkPrevLetter">السابق</button>' +
+      '<button type="button" class="tool-btn" id="rkNextLetter">التالي</button>' +
+      '<button type="button" class="tool-btn" id="rkUndoStroke">تراجع</button>' +
+      '<button type="button" class="tool-btn" id="rkClearStroke">مسح</button>' +
+      '<button type="button" class="tool-btn" id="rkSayLetter">🔊 استمع</button></div>');
+    const canvas = document.getElementById("rkWriteCanvas"), ctx = canvas.getContext("2d");
+    function draw() {
+      const rect = canvas.getBoundingClientRect(), ratio = window.devicePixelRatio || 1;
+      if (!rect.width || !rect.height || !ctx) return;
+      canvas.width = Math.round(rect.width * ratio); canvas.height = Math.round(rect.height * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const w = rect.width, h = rect.height;
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(0,0,w,h);
+      ctx.strokeStyle = "#b5c5da"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0,h*.68); ctx.lineTo(w,h*.68); ctx.stroke();
+      ctx.fillStyle = "#d6e1f0"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "700 " + Math.round(h*.65) + "px Tajawal, Cairo, sans-serif";
+      ctx.fillText(letters[index], w/2, h*.48);
+      ctx.strokeStyle = "#2855a6"; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      strokes.forEach(line => {
+        if (!line.length) return;
+        ctx.beginPath(); ctx.moveTo(line[0][0]*w,line[0][1]*h);
+        line.forEach(p => ctx.lineTo(p[0]*w,p[1]*h)); ctx.stroke();
+        if (line.length === 1) { ctx.beginPath(); ctx.arc(line[0][0]*w,line[0][1]*h,2,0,Math.PI*2); ctx.fillStyle="#2855a6"; ctx.fill(); }
+      });
+    }
+    function point(e) {
+      const r = canvas.getBoundingClientRect();
+      return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)), Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))];
+    }
+    let pointer = null;
+    canvas.addEventListener("pointerdown", e => {
+      if (pointer !== null) return;
+      e.preventDefault(); pointer = e.pointerId; canvas.setPointerCapture(pointer);
+      active = [point(e)]; strokes.push(active); draw();
+    });
+    canvas.addEventListener("pointermove", e => {
+      if (pointer !== e.pointerId || !active) return;
+      e.preventDefault(); active.push(point(e)); draw();
+    });
+    const end = e => { if (pointer === e.pointerId) { pointer = null; active = null; } };
+    canvas.addEventListener("pointerup", end); canvas.addEventListener("pointercancel", end);
+    function show() {
+      document.getElementById("rkLetterLabel").textContent = "الحرف " + letters[index] + " · " + (index+1) + " / " + letters.length;
+      document.getElementById("rkPrevLetter").disabled = index === 0;
+      document.getElementById("rkNextLetter").disabled = index === letters.length-1;
+      draw();
+    }
+    function move(n) { index = Math.max(0,Math.min(letters.length-1,index+n)); strokes=[]; active=null; pointer=null; show(); }
+    document.getElementById("rkPrevLetter").onclick = () => move(-1);
+    document.getElementById("rkNextLetter").onclick = () => move(1);
+    document.getElementById("rkUndoStroke").onclick = () => { strokes.pop(); draw(); };
+    document.getElementById("rkClearStroke").onclick = () => { strokes=[]; draw(); };
+    document.getElementById("rkSayLetter").onclick = () => Speech.speak("حرف " + letters[index]);
+    show();
+  }
+  document.getElementById("btnWritingPractice").addEventListener("click", openWritingPractice);
   function buildSchoolPaper() {
     if (!bundleReady) { toast("انتظر تحميل الأسئلة"); return; }
     const exams = EXAMS[selectedGrade] && EXAMS[selectedGrade][selectedTerm];
@@ -4492,6 +4555,11 @@ small.bad{color:#B91C1C}
 .rk-coverage h4{margin:0}.rk-coverage-levels{display:flex;flex-wrap:wrap;gap:7px}
 .rk-coverage-levels span{background:white;border:1px solid #c9d8ed;border-radius:10px;padding:5px 9px}
 .high-contrast .rk-coverage,.high-contrast .rk-coverage-levels span{background:white;color:black;border:2px solid black}
+</style>
+<style id="rk-writing-style">
+.rk-write-label{text-align:center;font-size:1.2rem;font-weight:800;margin:10px}
+#rkWriteCanvas{display:block;width:100%;height:clamp(180px,42vh,340px);border:2px solid #9db4d3;border-radius:14px;background:white;touch-action:none;margin:10px 0}
+.high-contrast #rkWriteCanvas{border:3px solid black}
 </style>
 </body>
 </html>
