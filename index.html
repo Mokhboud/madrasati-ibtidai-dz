@@ -1015,7 +1015,7 @@ small.bad{color:#B91C1C}
         <button class="term-btn" id="termBtn3"><svg class="ti" viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><g fill="#F472B6"><circle cx="24" cy="11" r="7"/><circle cx="36" cy="20" r="7"/><circle cx="31" cy="34" r="7"/><circle cx="17" cy="34" r="7"/><circle cx="12" cy="20" r="7"/></g><circle cx="24" cy="24" r="6" fill="#FACC15"/></svg><span>الفصل الثالث</span></button>
       </div>
       <div class="resume-box" id="resumeBox" style="display:none"></div><button class="btn-primary" id="btnStart">🚀 هيا نختار الاختبار</button>
-      <button type="button" class="btn-secondary" id="btnSchoolPractice">📝 محاكاة اختبار مدرسي</button><button class="btn-secondary" id="btnRandom">🎯 أسئلة جديدة</button><div class="lv-line" id="lvLine" hidden></div>
+      <button type="button" class="btn-secondary" id="btnCoverageFamily">📚 دليل تدريبات السنة</button><button type="button" class="btn-secondary" id="btnPrintPaper">🖨️ ورقة تدريب للطباعة</button><button type="button" class="btn-secondary" id="btnSchoolPractice">📝 محاكاة اختبار مدرسي</button><button class="btn-secondary" id="btnRandom">🎯 أسئلة جديدة</button><div class="lv-line" id="lvLine" hidden></div>
       <nav class="home-tools learning-tools" aria-label="متابعة التعلم">
         <div class="learning-tools-title">متابعة تعلّمي</div>
         <div class="learning-tools-actions"><button type="button" class="tool-btn" id="btnProgress">📈 تقدّمي</button><button type="button" class="tool-btn" id="btnBadges">🏅 أوسمتي</button><button type="button" class="tool-btn" id="btnReport">📄 تقرير التقدّم</button></div>
@@ -2240,7 +2240,7 @@ small.bad{color:#B91C1C}
     if (pick.length < 10) shuffle(fresh.slice()).forEach(q => { if (pick.length < 10 && pick.indexOf(q) < 0) pick.push(q); });
     return shuffle(pick.slice());
   }
-  function startSchoolPractice() {
+  function buildSchoolPaper() {
     if (!bundleReady) { toast("انتظر تحميل الأسئلة"); return; }
     const exams = EXAMS[selectedGrade] && EXAMS[selectedGrade][selectedTerm];
     if (!exams) { toast("لا تتوفر أسئلة لهذا الفصل"); return; }
@@ -2277,11 +2277,77 @@ small.bad{color:#B91C1C}
     picked.sort((a,b) => a.d - b.d);
     if (new Set(picked.map(q => q.d)).size < 3)
       toast("المحاكاة تستخدم المستويات المتوفرة حاليًا في هذا الفصل");
+    return picked;
+  }
+  function startSchoolPractice() {
+    const picked = buildSchoolPaper();
+    if (!picked) return;
     smartMode = true; CUSTOM.list = picked;
     currentExam = 1; GameCore.reset(selectedGrade, selectedTerm, 1);
     GameCore.state.__school = true;
     showScreen("game"); renderQuestion();
   }
+  function openSchoolPaper() {
+    const qs = buildSchoolPaper();
+    if (!qs) return;
+    const title = "ورقة تدريب مدرسية · " + gradeLongName(selectedGrade) + " · " + (TERM_NAMES[selectedTerm] || selectedTerm);
+    let paper = '<article class="rk-paper"><h2>' + esc(title) + '</h2>' +
+      '<p>الاسم: ____________________ &nbsp; التاريخ: __________</p>' +
+      '<p>نموذج تدريبي من 20 نقطة · اقرأ التعليمات وأجب في المكان المخصص.</p>';
+    let key = '<article class="rk-paper rk-paper-key"><h2>التصحيح وسلم التنقيط</h2><p>' + esc(title) + '</p>';
+    const names = {1:"أساسي",2:"متوسط",3:"استدلال وتحدٍّ"};
+    qs.forEach((q,i) => {
+      const written = !!rkWorked(q.q, q.a);
+      paper += '<section class="rk-paper-item"><h3>التمرين ' + (i+1) + ' · ' + names[q.d] + ' · نقطتان</h3>' +
+        '<p>' + esc(q.q) + '</p>';
+      if (q.i >= 0 && IMAGES[q.i]) paper += '<div class="rk-paper-image">' + IMAGES[q.i] + '</div>';
+      if (!written) paper += '<p>اختر الإجابة الصحيحة</p><ul>' + q.c.map(c => '<li>' + esc(c) + '</li>').join('') + '</ul>';
+      paper += '<p>الإجابة / طريقة الحل</p><div class="rk-paper-lines"></div></section>';
+      key += '<section class="rk-paper-item"><h3>التمرين ' + (i+1) + ' · نقطتان</h3>' +
+        '<p><b>الإجابة النموذجية</b> · ' + esc(q.a) + '</p>' +
+        (q.e ? '<p>' + esc(q.e) + '</p>' : '') +
+        '<p>' + (written ? 'نقطة لطريقة الحل الصحيحة ونقطة للناتج الصحيح.' : 'نقطتان للاختيار الصحيح، وصفر للاختيار الخاطئ أو المتروك.') +
+        '</p></section>';
+    });
+    paper += '</article>'; key += '</article>';
+    openModal('<div class="rk-paper-tools"><h3>معاينة ورقة التدريب</h3>' +
+      '<p>يمكن طباعة الورقة والتصحيح كلٌّ على حدة.</p>' +
+      '<div class="btn-row"><button type="button" class="tool-btn" id="rkPrintQuestions">طباعة الورقة</button>' +
+      '<button type="button" class="tool-btn" id="rkPrintAnswers">طباعة التصحيح</button></div></div>' + paper + key);
+    const printPart = answers => {
+      document.body.classList.toggle("rk-print-key", answers);
+      const reset = () => document.body.classList.remove("rk-print-key");
+      window.addEventListener("afterprint", reset, {once:true});
+      try { window.print(); } catch (e) { reset(); toast("تعذّرت الطباعة"); }
+    };
+    document.getElementById("rkPrintQuestions").onclick = () => printPart(false);
+    document.getElementById("rkPrintAnswers").onclick = () => printPart(true);
+  }
+  function openFamilyCoverage() {
+    if (!bundleReady) { toast("انتظر تحميل الأسئلة"); return; }
+    const terms = EXAMS[selectedGrade] || {};
+    let h = '<h3>📚 دليل التدريبات · ' + esc(gradeLongName(selectedGrade)) + '</h3>' +
+      '<p>يعرض الدليل الأسئلة المتاحة في التطبيق لكل فصل ومستوى.</p>';
+    for (const t of ["1","2","3"]) {
+      const seen = new Set(), counts = {1:0,2:0,3:0}, lessons = new Set();
+      (terms[t] || []).forEach(ex => ex.forEach(r => {
+        const key = String(r[0]).trim(), level = r[8] || 2;
+        if (!key || seen.has(key) || !counts.hasOwnProperty(level)) return;
+        seen.add(key); counts[level]++;
+        if (r[5]) lessons.add(r[5]);
+      }));
+      h += '<section class="rk-coverage"><h4>' + esc(TERM_NAMES[t] || t) + '</h4>' +
+        '<p>' + seen.size + ' سؤال مختلف نصيًا · ' + lessons.size + ' عنوان درس مسجّل</p>' +
+        '<div class="rk-coverage-levels">' + [[1,"أساسي"],[2,"متوسط"],[3,"تحدٍّ"]].map(([n,name]) =>
+          '<span>' + name + ' · ' + counts[n] + '</span>').join('') + '</div>';
+      if ([1,2,3].some(n => !counts[n])) h += '<p>تغطية بعض مستويات الصعوبة تحتاج إلى إضافة أسئلة.</p>';
+      h += '</section>';
+    }
+    h += '<p>هذا إحصاء لبنك التطبيق. مطابقة الدروس للمنهاج الرسمي تحتاج إلى مراجعة تربوية مستقلة.</p>';
+    openModal(h);
+  }
+  document.getElementById("btnCoverageFamily").addEventListener("click", openFamilyCoverage);
+  document.getElementById("btnPrintPaper").addEventListener("click", openSchoolPaper);
   document.getElementById("btnSchoolPractice").addEventListener("click", startSchoolPractice);
   function startSmart() {
     if (!bundleReady) return;
@@ -3813,7 +3879,7 @@ small.bad{color:#B91C1C}
     box.querySelectorAll("button[data-i]").forEach(b => { b.onclick = () => ASG.start(list[+b.getAttribute("data-i")]); });
   }
   const _asgShow = showScreen;
-  showScreen = function (name) { _asgShow(name); if (name === "home") { try { asgHome(); } catch (e) { /* never block the home screen */ } } };
+  showScreen = function (name) { _asgShow(name); if (name === "home") { const box = document.getElementById("homeAssign"); if (box) box.hidden = true; } };
   window.__asg = ASG;
 
   /* ==== Task 8.15: optional paid FEATURES: the app side of the entitlement design (nothing is for sale yet; no payment is processed here).
@@ -4404,6 +4470,28 @@ small.bad{color:#B91C1C}
 <style id="rk-school-style">
 #rkSchoolSection:not([hidden]){padding:10px 14px;margin:8px 0;border:1px solid #c9d8ed;border-radius:14px;background:#edf4ff;color:#23334d;font-weight:700;text-align:center}
 .high-contrast #rkSchoolSection:not([hidden]){background:white;color:black;border:3px solid black}
+</style>
+<style id="rk-paper-style">
+.rk-paper{background:white;color:#23334d;padding:16px;border:1px solid #c9d8ed;border-radius:14px;margin-top:12px}
+.rk-paper h2,.rk-paper h3{line-height:1.5}.rk-paper-item{border-top:1px solid #c9d8ed;padding:8px 0;break-inside:avoid}
+.rk-paper-lines{height:42px;background:repeating-linear-gradient(transparent 0 20px,#a6b5c8 21px 22px)}
+.rk-paper-image svg{max-width:180px;max-height:110px}.rk-paper-key{display:none}
+@media print {
+  body > :not(#modal){display:none!important}
+  body *{visibility:hidden!important}
+  #modal,#modal .sheet,#modalBody,.rk-paper,.rk-paper *{visibility:visible!important}
+  #modal,#modal .sheet,#modalBody{position:static!important;display:block!important;overflow:visible!important;max-height:none!important;width:auto!important;height:auto!important;background:white!important;box-shadow:none!important;transform:none!important}
+  #modal .close,.rk-paper-tools,.rk-paper-key{display:none!important}
+  .rk-paper{border:0;padding:0;margin:0;color:black}
+  body.rk-print-key .rk-paper:not(.rk-paper-key){display:none!important}
+  body.rk-print-key .rk-paper-key{display:block!important}
+}
+</style>
+<style id="rk-coverage-style">
+.rk-coverage{padding:12px;margin:10px 0;background:#edf4ff;color:#23334d;border:1px solid #c9d8ed;border-radius:14px}
+.rk-coverage h4{margin:0}.rk-coverage-levels{display:flex;flex-wrap:wrap;gap:7px}
+.rk-coverage-levels span{background:white;border:1px solid #c9d8ed;border-radius:10px;padding:5px 9px}
+.high-contrast .rk-coverage,.high-contrast .rk-coverage-levels span{background:white;color:black;border:2px solid black}
 </style>
 </body>
 </html>
