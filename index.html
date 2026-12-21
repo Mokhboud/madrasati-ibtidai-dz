@@ -3468,7 +3468,7 @@ small.bad{color:#B91C1C}
   async function openAccount() {
     const c = SY.cfg();
     if (!SY.on()) {
-      openModal('<div class="sy-box"><h3>☁️ حساب الوليّ أو المعلّم</h3>' + syStateHtml() +
+      openModal('<div class="sy-box"><h3>☁️ حساب وليّ الأمر</h3>' + syStateHtml() +
         '<p class="sy-note">اختياري: يحفظ نتائج الأطفال في حسابك ويجمعها من كل أجهزتك. بدون حساب يعمل التطبيق كما هو على هذا الجهاز.</p>' +
         '<label>عنوان الخادم<input type="url" id="syServer" dir="ltr" placeholder="https://… أو http://192.168.…:8080" value="' + esc(c.server || SY.DEFAULT_SERVER) + '"></label>' +
         '<label>البريد الإلكتروني<input type="email" id="syEmail" dir="ltr" autocomplete="username" value="' + esc(c.lastEmail || "") + '"></label>' +
@@ -3657,7 +3657,7 @@ small.bad{color:#B91C1C}
     document.getElementById("simNext").onclick = () => simOpen(i);
   }
 
-  /* ==== Task 8.14: «📌 واجب من معلّمك»: work a teacher gave to the pupil's class. The list is fetched while the adult account syncs
+  /* ==== Task 8.14: «📌 واجبك الدراسي»: work a teacher gave to the pupil's class. The list is fetched while the adult account syncs
      (GET /students/<id>/assignments, decided by the server's permissions) and kept on the device, so it shows offline.
      Whether it is done is read from the pupil's own finished attempts on the device as well as from the server's answer.
      Nothing about the pupil is sent for this: the app only asks. ==== */
@@ -3690,7 +3690,7 @@ small.bad{color:#B91C1C}
     const sid = typeof ACTIVE !== "undefined" && ACTIVE ? ACTIVE.id : "";
     const list = sid ? ASG.open(sid).slice(0, 3) : [];
     if (!list.length) { box.hidden = true; box.innerHTML = ""; return; }
-    box.innerHTML = "<b>📌 " + PG.g("واجب من معلّمك", "واجب من معلّمتك") + ":</b>" + list.map((a, i) =>
+    box.innerHTML = "<b>📌 " + PG.g("واجبك الدراسي", "واجبك الدراسي") + ":</b>" + list.map((a, i) =>
       '<div class="asg-row"><span>' + esc(a.title) + (a.due ? " <small>⏰ " + esc(a.due) + "</small>" : "") + '</span><button type="button" data-i="' + i + '">▶ ' + PG.g("ابدأ", "ابدئي") + "</button></div>").join("");
     box.hidden = false;
     box.querySelectorAll("button[data-i]").forEach(b => { b.onclick = () => ASG.start(list[+b.getAttribute("data-i")]); });
@@ -3744,7 +3744,7 @@ small.bad{color:#B91C1C}
     },
     html(phase, e) {
       const list = e ? e.features : [];
-      let h = '<h4 class="pg-h">⭐ ميزات إضافية اختيارية <small>(للوليّ أو المعلّم)</small></h4>' +
+      let h = '<h4 class="pg-h">⭐ ميزات إضافية اختيارية <small>(لوليّ الأمر)</small></h4>' +
         '<p class="sy-note">كل الدروس والتمارين والاختبارات والتقدّم <b>مجانية دائمًا</b> ولا تتوقف على هذه الميزات.</p>';
       if (phase === "unavailable" && !e) h += '<p class="sy-state2 wait" role="status">' + this.text(null, "unavailable") + "</p>";
       else if (phase === "loading" && !e) h += '<p class="sy-state2 wait" role="status">' + this.text(null, "loading") + "</p>";
