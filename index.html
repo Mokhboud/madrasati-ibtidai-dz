@@ -1866,7 +1866,39 @@ small.bad{color:#B91C1C}
       h += "</table>";
     }
     h += '<p style="color:#94A3B8;font-size:12px">هذه النتائج محفوظة على هذا الجهاز فقط.</p><div class="btn-row"><button class="tool-btn" id="rpPrint">🖨️ طباعة</button><button class="tool-btn" id="rpCopy">📋 نسخ الملخص</button></div>';
+    // Weekly summary for the currently selected pupil.
+    const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const recent = PG.history().filter(a => a.t >= cutoff && a.t <= Date.now());
+    const answered = recent.reduce((n, a) => n + (a.n || 0), 0);
+    const right = recent.reduce((n, a) => n + (a.correct || 0), 0);
+    const topics = new Map();
+    recent.forEach(a => (a.res || []).forEach(r => {
+      if (!r[1]) return;
+      const key = JSON.stringify([a.g, r[1]]);
+      const item = topics.get(key) || {g:a.g, sk:r[1], n:0, ok:0};
+      item.n++; item.ok += r[2] ? 1 : 0; topics.set(key, item);
+    }));
+    const ranked = Array.from(topics.values()).filter(x => x.n >= 3);
+    const weak = ranked.filter(x => x.ok / x.n < .7).sort((a,b) => a.ok/a.n - b.ok/b.n).slice(0, 3);
+    const strong = ranked.filter(x => x.ok / x.n >= .8).sort((a,b) => b.ok/b.n - a.ok/a.n).slice(0, 2);
+    let weekly = '<section class="rk-weekly-parent"><h4>📅 ملخّص وليّ الأمر · آخر 7 أيام</h4>';
+    if (!answered) weekly += '<p>لا توجد إجابات مسجّلة خلال هذه الفترة بعد.</p>';
+    else {
+      weekly += '<p>' + recent.length + ' محاولة · ' + answered + ' إجابة · ' + Math.round(right / answered * 100) + '% صحيحة</p>';
+      if (strong.length) weekly += '<p><b>نقاط قوة</b> · ' + strong.map(x => esc(PG.disp(x.sk))).join('، ') + '</p>';
+      if (weak.length) {
+        weekly += '<p><b>اقتراحات للمراجعة</b></p>' + weak.map((x,i) =>
+          '<div class="rk-weekly-row"><span>' + esc(PG.disp(x.sk)) + ' · ' + x.ok + '/' + x.n +
+          '</span><button type="button" class="tool-btn" data-rk-week="' + i + '">تدريب</button></div>').join('');
+        weekly += '<p>اقتراح منزلي · اطلب من الطفل شرح طريقة الحل ثم جرّبا سؤالاً مشابهًا.</p>';
+      } else weekly += '<p>لا توجد مهارات كافية لتقديم اقتراح مراجعة محدّد حاليًا.</p>';
+    }
+    weekly += '</section>';
+    h += weekly;
     openModal(h);
+    document.querySelectorAll('#modalBody [data-rk-week]').forEach(b => {
+      b.onclick = () => { const x = weak[Number(b.dataset.rkWeek)]; if (x) pgPractice(x.g, x.sk); };
+    });
     document.getElementById("rpPrint").onclick = () => window.print();
     document.getElementById("rpCopy").onclick = () => {
       const txt = "تقرير RekazEdu" + (settings.name ? " — " + settings.name : "") + "\n" + d.map(r => gradeName(r.g) + " · " + (TERM_NAMES[r.t] || r.t) + ": " + r.n + " اختبار، المعدل " + (r.sc / r.n).toFixed(1) + "/10، نجوم " + r.st).join("\n");
@@ -4270,5 +4302,11 @@ small.bad{color:#B91C1C}
   });
 })();
 </script>
+<style id="rk-weekly-style">
+.rk-weekly-parent{margin:14px 0;padding:14px;border:1px solid #c9d8ed;border-radius:16px;background:#edf4ff;color:#23334d}
+.rk-weekly-parent h4{margin:0 0 8px}.rk-weekly-parent p{line-height:1.65;margin:7px 0}
+.rk-weekly-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0}
+.high-contrast .rk-weekly-parent{background:#fff;color:#000;border:3px solid #000}
+</style>
 </body>
 </html>
