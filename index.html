@@ -1015,7 +1015,7 @@ small.bad{color:#B91C1C}
         <button class="term-btn" id="termBtn3"><svg class="ti" viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><g fill="#F472B6"><circle cx="24" cy="11" r="7"/><circle cx="36" cy="20" r="7"/><circle cx="31" cy="34" r="7"/><circle cx="17" cy="34" r="7"/><circle cx="12" cy="20" r="7"/></g><circle cx="24" cy="24" r="6" fill="#FACC15"/></svg><span>الفصل الثالث</span></button>
       </div>
       <div class="resume-box" id="resumeBox" style="display:none"></div><button class="btn-primary" id="btnStart">🚀 هيا نختار الاختبار</button>
-      <button class="btn-secondary" id="btnRandom">🎯 أسئلة جديدة</button><div class="lv-line" id="lvLine" hidden></div>
+      <button type="button" class="btn-secondary" id="btnSchoolPractice">📝 محاكاة اختبار مدرسي</button><button class="btn-secondary" id="btnRandom">🎯 أسئلة جديدة</button><div class="lv-line" id="lvLine" hidden></div>
       <nav class="home-tools learning-tools" aria-label="متابعة التعلم">
         <div class="learning-tools-title">متابعة تعلّمي</div>
         <div class="learning-tools-actions"><button type="button" class="tool-btn" id="btnProgress">📈 تقدّمي</button><button type="button" class="tool-btn" id="btnBadges">🏅 أوسمتي</button><button type="button" class="tool-btn" id="btnReport">📄 تقرير التقدّم</button></div>
@@ -1436,6 +1436,16 @@ small.bad{color:#B91C1C}
     answering = true;
     kidsMood("happy"); kidsSay(rnd(INTRO));
     const q = GameCore.currentQuestion();
+    let section = document.getElementById("rkSchoolSection");
+    if (GameCore.state.__school) {
+      if (!section) {
+        section = document.createElement("div"); section.id = "rkSchoolSection";
+        document.getElementById("qLesson").before(section);
+      }
+      const d = q.d || 2;
+      section.textContent = "📝 محاكاة مدرسية · " + ({1:"التمرين الأساسي",2:"التمرين المتوسط",3:"تمرين الاستدلال والتحدي"}[d] || "");
+      section.hidden = false;
+    } else if (section) section.hidden = true;
     // official exam model: a reading text («السند») is shown in its own framed box above the question
     const sm = /^(.{0,30}?)«([^»]{25,})»\s+—\s+([\s\S]+)$/.exec(q.q);
     if (sm) {
@@ -1830,12 +1840,44 @@ small.bad{color:#B91C1C}
     s.hintsLeft -= 1; s.hintUsedOn = s.index; Sound.hint(); kidsSay(ph(P().hint)); updateHintBtn();
   }
 
+  function rkNumber(v) {
+    return String(v).replace(/[٠-٩۰-۹]/g, c => String(c.charCodeAt(0) - (c <= "٩" ? 1632 : 1776)));
+  }
+  function rkWorked(q, answer) {
+    // Only show a worked example for a clearly written, verified integer calculation.
+    const text = rkNumber(q).trim();
+    const m = /^(\d{1,3})\s*([+×÷−-])\s*(\d{1,3})\s*=\s*[؟?]?\s*$/.exec(text);
+    if (!m || !/^\d+$/.test(rkNumber(answer).trim())) return "";
+    const a = Number(m[1]), b = Number(m[3]), op = m[2];
+    let result;
+    if (op === "+") result = a + b;
+    else if (op === "×") result = a * b;
+    else if (op === "÷") { if (!b || a % b) return ""; result = a / b; }
+    else result = a - b;
+    if (result < 0 || result !== Number(rkNumber(answer).trim())) return "";
+    const steps = {
+      "+":"ابدأ بالعدد الأول، ثم أضف إليه العدد الثاني.",
+      "−":"ابدأ بالعدد الأول، ثم اطرح العدد الثاني منه.",
+      "-":"ابدأ بالعدد الأول، ثم اطرح العدد الثاني منه.",
+      "×":"اجمع مجموعات متساوية للوصول إلى الناتج.",
+      "÷":"وزّع العدد الأول إلى مجموعات متساوية حسب العدد الثاني."
+    };
+    let picture = "";
+    if (op === "+" && a + b <= 12) {
+      const dots = (n, cls) => '<span class="rk-dots ' + cls + '">' + '<i></i>'.repeat(n) + '</span>';
+      picture = '<div class="rk-dot-row" aria-label="' + a + ' زائد ' + b + '">' +
+        dots(a, "first") + '<b>+</b>' + dots(b, "second") + '</div>';
+    }
+    return '<div class="rk-worked"><b>💡 كيف نحلّ؟</b><p>' + steps[op] + '</p>' +
+      picture + '<div class="rk-equation" dir="ltr">' + a + ' ' + op + ' ' + b + ' = ' + result + '</div></div>';
+  }
   function openReview() {
     const s = GameCore.state; if (!s || !s.wrongList.length) return;
     let h = "<h3>📖 راجع أخطاءك</h3>";
     s.wrongList.forEach((w, i) => {
       h += '<div class="rv"><div class="rv-q">' + (i + 1) + ". " + esc(w.q) + "</div>" + (w.i >= 0 && IMAGES[w.i] ? '<div class="rv-img">' + IMAGES[w.i] + "</div>" : "") +
         '<div class="rv-a bad">إجابتك: ' + esc(w.chosen) + '</div><div class="rv-a good">الصحيح: ' + esc(w.a) + "</div>" + (w.e ? '<div class="rv-e">💡 ' + esc(w.e) + "</div>" : "") +
+        rkWorked(w.q, w.a) +
         (simPick(w, s) ? '<button type="button" class="tool-btn sim-go" data-i="' + i + '">🔁 سؤال مماثل</button>' : "") + "</div>";
     });
     openModal(h + '<div class="btn-row"><button class="tool-btn" id="mClose2">حسنًا، فهمت ✓</button></div>');
@@ -2198,6 +2240,49 @@ small.bad{color:#B91C1C}
     if (pick.length < 10) shuffle(fresh.slice()).forEach(q => { if (pick.length < 10 && pick.indexOf(q) < 0) pick.push(q); });
     return shuffle(pick.slice());
   }
+  function startSchoolPractice() {
+    if (!bundleReady) { toast("انتظر تحميل الأسئلة"); return; }
+    const exams = EXAMS[selectedGrade] && EXAMS[selectedGrade][selectedTerm];
+    if (!exams) { toast("لا تتوفر أسئلة لهذا الفصل"); return; }
+    const groups = {1:[], 2:[], 3:[]};
+    exams.forEach(ex => ex.forEach(r => {
+      const d = r[8] || 2;
+      if (groups[d] && r[1] && r[1].includes(r[2])) groups[d].push({
+        q:r[0], c:r[1], a:r[2], e:r[3], i:r.length > 4 ? r[4] : -1,
+        l:r[5] || "", k:r[6] || "", id:r[7] || "", d:d
+      });
+    }));
+    const used = new Set(), picked = [];
+    for (const [level, count] of [[1,3],[2,4],[3,3]]) {
+      const topics = new Set(), candidates = shuffle(groups[level].slice()), chosen = [];
+      const add = q => {
+        const key = String(q.q).trim();
+        if (used.has(key) || chosen.length >= count) return;
+        used.add(key); topics.add(q.k || q.l); chosen.push(q);
+      };
+      candidates.forEach(q => { if (!topics.has(q.k || q.l)) add(q); });
+      candidates.forEach(add);
+      picked.push(...chosen);
+    }
+    // Some preschool and early-grade banks do not yet contain all levels.
+    // Fill only from real questions, retaining their original difficulty.
+    for (const level of [2, 1, 3]) {
+      for (const q of shuffle(groups[level].slice())) {
+        if (picked.length >= 10) break;
+        const key = String(q.q).trim();
+        if (!used.has(key)) { used.add(key); picked.push(q); }
+      }
+    }
+    if (picked.length < 10) { toast("لا توجد أسئلة كافية لهذا الفصل"); return; }
+    picked.sort((a,b) => a.d - b.d);
+    if (new Set(picked.map(q => q.d)).size < 3)
+      toast("المحاكاة تستخدم المستويات المتوفرة حاليًا في هذا الفصل");
+    smartMode = true; CUSTOM.list = picked;
+    currentExam = 1; GameCore.reset(selectedGrade, selectedTerm, 1);
+    GameCore.state.__school = true;
+    showScreen("game"); renderQuestion();
+  }
+  document.getElementById("btnSchoolPractice").addEventListener("click", startSchoolPractice);
   function startSmart() {
     if (!bundleReady) return;
     smartMode = true; CUSTOM.list = smartPick(selectedGrade, selectedTerm);
@@ -4307,6 +4392,18 @@ small.bad{color:#B91C1C}
 .rk-weekly-parent h4{margin:0 0 8px}.rk-weekly-parent p{line-height:1.65;margin:7px 0}
 .rk-weekly-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0}
 .high-contrast .rk-weekly-parent{background:#fff;color:#000;border:3px solid #000}
+</style>
+<style id="rk-worked-style">
+.rk-worked{margin:10px 0;padding:12px;border-radius:14px;background:#edf4ff;color:#23334d;border:1px solid #c9d8ed}
+.rk-worked p{margin:6px 0;line-height:1.7}
+.rk-dot-row,.rk-dots{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.rk-dot-row{direction:ltr;margin:10px 0}.rk-dots i{display:block;width:15px;height:15px;border-radius:50%;background:#2855a6}
+.rk-dots.second i{background:#16805d}.rk-equation{font-size:1.2rem;font-weight:800;text-align:center}
+.high-contrast .rk-worked{background:white;color:black;border:3px solid black}
+</style>
+<style id="rk-school-style">
+#rkSchoolSection:not([hidden]){padding:10px 14px;margin:8px 0;border:1px solid #c9d8ed;border-radius:14px;background:#edf4ff;color:#23334d;font-weight:700;text-align:center}
+.high-contrast #rkSchoolSection:not([hidden]){background:white;color:black;border:3px solid black}
 </style>
 </body>
 </html>
