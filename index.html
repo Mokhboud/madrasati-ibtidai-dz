@@ -2241,6 +2241,7 @@ small.bad{color:#B91C1C}
     return shuffle(pick.slice());
   }
   function openWritingPractice() {
+    const preschool = ["0","a0"].includes(String(selectedGrade));
     const letters = Array.from("ابتثجحخدذرزسشصضطظعغفقكلمنهوي");
     let index = 0, strokes = [], active = null;
     openModal('<h3>✍️ أتدرّب على الكتابة</h3><p>اتبع شكل الحرف بإصبعك أو بالفأرة. جرّب ثم قارن كتابتك بالحرف.</p>' +
@@ -2252,6 +2253,13 @@ small.bad{color:#B91C1C}
       '<button type="button" class="tool-btn" id="rkClearStroke">مسح</button>' +
       '<button type="button" class="tool-btn" id="rkSayLetter">🔊 استمع</button></div>');
     const canvas = document.getElementById("rkWriteCanvas"), ctx = canvas.getContext("2d");
+    if (preschool) {
+      canvas.classList.add("rk-preschool-canvas");
+      const tip = document.createElement("p");
+      tip.className = "rk-preschool-tip";
+      tip.textContent = "👆 استمع إلى الحرف، ثم اتبع شكله بإصبعك. خذ وقتك!";
+      canvas.before(tip);
+    }
     function draw() {
       const rect = canvas.getBoundingClientRect(), ratio = window.devicePixelRatio || 1;
       if (!rect.width || !rect.height || !ctx) return;
@@ -2261,8 +2269,8 @@ small.bad{color:#B91C1C}
       ctx.fillStyle = "#ffffff"; ctx.fillRect(0,0,w,h);
       ctx.strokeStyle = "#b5c5da"; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(0,h*.68); ctx.lineTo(w,h*.68); ctx.stroke();
-      ctx.fillStyle = "#d6e1f0"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "700 " + Math.round(h*.65) + "px Tajawal, Cairo, sans-serif";
+      ctx.fillStyle = preschool ? "#b8cbe5" : "#d6e1f0"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "700 " + Math.round(h*(preschool ? .78 : .65)) + "px Tajawal, Cairo, sans-serif";
       ctx.fillText(letters[index], w/2, h*.48);
       ctx.strokeStyle = "#2855a6"; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.lineJoin = "round";
       strokes.forEach(line => {
@@ -4557,6 +4565,9 @@ small.bad{color:#B91C1C}
 .high-contrast .rk-coverage,.high-contrast .rk-coverage-levels span{background:white;color:black;border:2px solid black}
 </style>
 <style id="rk-writing-style">
+#rkWriteCanvas.rk-preschool-canvas{height:clamp(220px,48vh,400px);border-width:3px}
+.rk-preschool-tip{font-size:1.12rem;line-height:1.7;text-align:center;font-weight:700}
+
 .rk-write-label{text-align:center;font-size:1.2rem;font-weight:800;margin:10px}
 #rkWriteCanvas{display:block;width:100%;height:clamp(180px,42vh,340px);border:2px solid #9db4d3;border-radius:14px;background:white;touch-action:none;margin:10px 0}
 .high-contrast #rkWriteCanvas{border:3px solid black}
