@@ -2243,6 +2243,9 @@ small.bad{color:#B91C1C}
   function openWritingPractice() {
     const preschool = ["0","a0"].includes(String(selectedGrade));
     const letters = Array.from("ابتثجحخدذرزسشصضطظعغفقكلمنهوي");
+    const words = ["أَسَد","بَاب","تُفَّاحَة","ثَعْلَب","جَمَل","حَلِيب","خُبْز","دَفْتَر","ذُرَة","زَهْرَة","سَمَكَة","شَمْس","صَقْر","ضِفْدَع","طَائِر","ظَرْف","عِنَب","غَزَال","فِيل","قَمَر","كِتَاب","لَيْمُون","مَوْز","نَجْم","هِلَال","وَرْدَة","يَد"];
+    const examples = Object.fromEntries(Array.from("أبتثجحخدذرزسشصضطظعغفقكلمنهوي").map((c,i) => [c,words[i]]));
+    examples["ا"] = "أَسَد";
     let index = 0, strokes = [], active = null;
     openModal('<h3>✍️ أتدرّب على الكتابة</h3><p>اتبع شكل الحرف بإصبعك أو بالفأرة. جرّب ثم قارن كتابتك بالحرف.</p>' +
       '<div class="rk-write-label" id="rkLetterLabel" aria-live="polite"></div>' +
@@ -2296,8 +2299,14 @@ small.bad{color:#B91C1C}
     });
     const end = e => { if (pointer === e.pointerId) { pointer = null; active = null; } };
     canvas.addEventListener("pointerup", end); canvas.addEventListener("pointercancel", end);
+    const label = document.getElementById("rkLetterLabel");
+    const word = document.createElement("p");
+    word.className = "rk-letter-word";
+    label.after(word);
     function show() {
-      document.getElementById("rkLetterLabel").textContent = "الحرف " + letters[index] + " · " + (index+1) + " / " + letters.length;
+      label.textContent = "الحرف " + letters[index] + " · " + (index+1) + " / " + letters.length;
+      word.textContent = "كلمة مثال · " + (examples[letters[index]] || "");
+      word.onclick = () => Speech.speak(examples[letters[index]] || letters[index]);
       document.getElementById("rkPrevLetter").disabled = index === 0;
       document.getElementById("rkNextLetter").disabled = index === letters.length-1;
       draw();
@@ -2307,7 +2316,7 @@ small.bad{color:#B91C1C}
     document.getElementById("rkNextLetter").onclick = () => move(1);
     document.getElementById("rkUndoStroke").onclick = () => { strokes.pop(); draw(); };
     document.getElementById("rkClearStroke").onclick = () => { strokes=[]; draw(); };
-    document.getElementById("rkSayLetter").onclick = () => Speech.speak("حرف " + letters[index]);
+    document.getElementById("rkSayLetter").onclick = () => Speech.speak("حرف " + letters[index] + ". " + (examples[letters[index]] || ""));
     show();
   }
   document.getElementById("btnWritingPractice").addEventListener("click", openWritingPractice);
@@ -4565,6 +4574,8 @@ small.bad{color:#B91C1C}
 .high-contrast .rk-coverage,.high-contrast .rk-coverage-levels span{background:white;color:black;border:2px solid black}
 </style>
 <style id="rk-writing-style">
+.rk-letter-word{text-align:center;font-weight:700;font-size:1.15rem;line-height:1.7;margin:6px 0}
+
 #rkWriteCanvas.rk-preschool-canvas{height:clamp(220px,48vh,400px);border-width:3px}
 .rk-preschool-tip{font-size:1.12rem;line-height:1.7;text-align:center;font-weight:700}
 
