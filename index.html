@@ -747,6 +747,9 @@ html:has(body.high-contrast){background:#fff!important}
 
 .exams-more{display:flex;flex-direction:column;gap:4px;margin:8px 12px}
 .exams-more small{opacity:.75}
+
+.rk-lessons{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto;margin-top:8px}
+.rk-lesson{text-align:right;white-space:normal}
 </style>
 <style id="features2-css">
 .exam-cell.next{box-shadow:0 0 0 5px #FFD58A;animation:nextpulse 1.3s ease-in-out infinite;position:relative}
@@ -1047,7 +1050,7 @@ small.bad{color:#B91C1C}
       <button type="button" class="chip on" data-f="all" role="tab" aria-selected="true">كل الاختبارات</button>
       <button type="button" class="chip" data-f="official" role="tab" aria-selected="false">📝 على نمط الاختبارات الرسمية <span id="officialCount"></span></button>
     </div>
-    <div class="exams-more"><button type="button" class="btn-secondary" id="btnNewExam">🎲 اختبار جديد — 10 أسئلة لم تُحلّها من قبل</button><small>اختبارات بلا نهاية: كل مرة أسئلة مختلفة من أسئلة هذه السنة والفصل.</small></div>
+    <div class="exams-more"><button type="button" class="btn-secondary" id="btnNewExam">🎲 اختبار جديد — 10 أسئلة لم تُحلّها من قبل</button><button type="button" class="btn-secondary" id="btnLessonExam">📚 اختبار على درس من الكتاب</button><small>اختبارات بلا نهاية: كل مرة أسئلة مختلفة من أسئلة هذه السنة والفصل.</small></div>
     <div class="exams-grid" id="examsGrid"></div>
   </section>
 
@@ -2441,6 +2444,42 @@ small.bad{color:#B91C1C}
     smartMode = true; CUSTOM.list = smartPick(selectedGrade, selectedTerm);
     currentExam = 1; GameCore.reset(selectedGrade, selectedTerm, 1);
     showScreen("game"); renderQuestion();
+  }
+
+  /* ---- exam on one lesson of the book: only questions linked to that lesson, easy to hard, no repeated templates ---- */
+  function lessonOf(q) {
+    const m = /(الدرس|التمرين)\s*(\d+)\s*·\s*([^()]*)/.exec(q.l || "");
+    return m ? { key: m[1] + " " + m[2] + " · " + m[3].trim(), n: Number(m[2]) } : null;
+  }
+  function lessonList(grade, term) {
+    const by = new Map();
+    poolFor(grade, term).forEach(q => { const L = lessonOf(q); if (!L) return; const o = by.get(L.key) || { key: L.key, n: L.n, count: 0 }; o.count++; by.set(L.key, o); });
+    return Array.from(by.values()).filter(o => o.count >= 10).sort((x, y) => x.n - y.n || (x.key < y.key ? -1 : 1));
+  }
+  function lessonPick(grade, term, key) {
+    const s = seenSet(grade), all = poolFor(grade, term).filter(q => { const L = lessonOf(q); return L && L.key === key; });
+    const seenTpl = new Set(), chosen = [];
+    const take = (list, n) => { let c = 0; shuffle(list.slice()).sort((x, y) => (s.has(hashQ(x)) ? 1 : 0) - (s.has(hashQ(y)) ? 1 : 0)).forEach(q => {
+      const t = q.q.replace(/\d[\d ]*/g, "#"); if (c < n && chosen.length < 10 && !seenTpl.has(t) && chosen.indexOf(q) < 0) { seenTpl.add(t); chosen.push(q); c++; } }); };
+    const lvl = d => all.filter(q => Number(q.d) === d);
+    take(lvl(1), 3); take(lvl(2), 5); take(lvl(3), 2);
+    if (chosen.length < 10) take(all, 10 - chosen.length);
+    if (chosen.length < 10) shuffle(all.slice()).forEach(q => { if (chosen.length < 10 && chosen.indexOf(q) < 0) chosen.push(q); });
+    return chosen.sort((x, y) => Number(x.d) - Number(y.d));
+  }
+  function startLesson(key) {
+    if (!bundleReady) return;
+    if (typeof ACTIVE !== "undefined" && !ACTIVE) { closeModal(); showScreen("login"); renderProfiles(); return; }
+    smartMode = true; CUSTOM.list = lessonPick(selectedGrade, selectedTerm, key);
+    currentExam = 1; GameCore.reset(selectedGrade, selectedTerm, 1);
+    closeModal(); showScreen("game"); renderQuestion();
+  }
+  function openLessonExams() {
+    if (!bundleReady) return;
+    const L = lessonList(selectedGrade, selectedTerm), esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    openModal('<h3>📚 اختبار على درس</h3><p>اختر درسًا من الكتاب. الأسئلة كلها من هذا الدرس، تبدأ سهلة ثم تصعب.</p>' +
+      (L.length ? '<div class="rk-lessons">' + L.map((o, i) => '<button type="button" class="tool-btn rk-lesson" data-i="' + i + '">' + esc(o.key) + ' <small>(' + o.count + ')</small></button>').join("") + '</div>' : '<p>لا توجد دروس كافية لهذا الفصل بعد.</p>'));
+    document.querySelectorAll(".rk-lesson").forEach(b => b.addEventListener("click", () => startLesson(L[Number(b.dataset.i)].key)));
   }
 
   /* ---- daily goal ---- */
@@ -4272,6 +4311,7 @@ small.bad{color:#B91C1C}
   try { EXTRAS.start(); } catch (e) {}
   document.getElementById("btnExamsBack").addEventListener("click", () => showScreen("home"));
   document.getElementById("btnNewExam").addEventListener("click", () => bundleReady && startSmart());
+  document.getElementById("btnLessonExam").addEventListener("click", openLessonExams);
   document.getElementById("btnRetryGO").addEventListener("click", () => (smartMode ? startSmart() : startExam(currentExam)));
   document.getElementById("btnRetryRes").addEventListener("click", () => (smartMode ? startSmart() : startExam(currentExam)));
   document.getElementById("btnNextRes").addEventListener("click", () => (smartMode ? startSmart() : startExam(Math.min(currentExam + 1, EXAMS_PER_TERM))));
