@@ -4320,6 +4320,28 @@ small.bad{color:#B91C1C}
   document.getElementById("btnHomeGO").addEventListener("click", () => showScreen("home"));
   document.getElementById("btnHomeRes").addEventListener("click", () => showScreen("home"));
 
+  /* ---- phone «back» button / browser back: go to the previous page of the app, never straight out of it ----
+     One extra history entry (a sentinel) is kept above the first page. Each back press consumes it, we act inside the app and put it back.
+     On the first page (profiles / home) we let the press through: the Android shell then shows «press again to exit». */
+  (function () {
+    if (!window.history || !history.pushState) return;
+    const BACK = { exams: "btnExamsBack", game: "btnExitGame", gameover: "btnListGO", results: "btnListRes" };
+    let trapped = false;
+    const arm = () => { if (!trapped) { try { history.pushState({ rk: 1 }, ""); trapped = true; } catch (e) { /* ignore */ } } };
+    const current = () => Object.keys(screens).find(k => screens[k].classList.contains("active"));
+    const modalOpen = () => { const m = document.getElementById("modal"); return !!m && !m.hidden; };
+    const settle = () => { if (BACK[current()] || modalOpen()) arm(); };   // a leftover entry is harmless: one silent press on the first page
+    const _show = showScreen; showScreen = function (name) { _show(name); settle(); };
+    const _open = openModal; openModal = function (html) { _open(html); arm(); };
+    const _close = closeModal; closeModal = function () { _close(); settle(); };
+    window.addEventListener("popstate", () => {
+      trapped = false;
+      if (modalOpen()) { _close(); settle(); return; }
+      const b = BACK[current()] && document.getElementById(BACK[current()]);
+      if (b) { b.click(); settle(); }
+    });
+  })();
+
 })();
 </script>
 <script id="ltr-js">

@@ -1,6 +1,6 @@
 /* RekazEdu «تحدي المعرفة» — offline service worker.
    VERSION is written by build_pwa.py from a hash of the files, so every new build is detected as an update. */
-const VERSION = "478b79c022f7";
+const VERSION = "49696248001a";
 const CACHE = "rekazedu-" + VERSION;
 const SHELL = ["./index.html", "./manifest.json", "./privacy-policy.html", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png", "./icons/apple-touch-icon.png"];
 
